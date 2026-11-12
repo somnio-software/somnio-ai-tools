@@ -27,8 +27,8 @@ the script there are raw inputs of the earlier steps, and can be large.
 Also read `reports/.history/last_architecture_scores.json` if it exists
 (optional, read-only): it gives the Section 2 `Previous` line.
 - `step_*_module-map.md` - stack, documentation found, module table, mixed
-  modules, drivers, ownership, profile override, temporary-directory
-  warning; drives Section 7 and the Section 2 warning line.
+  modules, drivers, profile override, temporary-directory warning;
+  drives Section 7 and the Section 2 warning line.
 - `step_*_dependency-graph.md` and `data/metrics.json` - profile,
   coupling, violations, cycles, sizes, change locality, AP1, AP4 and AP5
   signals; drive Sections 1, 2, 3 and 4.
@@ -139,7 +139,7 @@ Composition, Control. Each block has:
 
 ### Section 4 - Quality Criteria Reading
 
-One row per metric M1-M11 of standard section 7: criterion, metric, value,
+One row per metric M1-M10 of standard section 7: criterion, metric, value,
 and Healthy / Watch / Risk / N/A / Not measured; then each criterion's
 status. Change locality carries the M4 trend when the history file was found
 (M5 has no stored previous value), and says so when it was not.
@@ -230,7 +230,7 @@ After writing the report, write `reports/<YYYY-MM-DD>-<project>-architecture-aud
       "profile": {
         "measured": "[compact|standard|large]",
         "effective": "[compact|standard|large]",
-        "drivers": ["[D1-D4 that apply, as step 5 decided]", "..."]
+        "drivers": ["[D1, D3, D4 that apply, as step 5 decided]", "..."]
       },
       "contours": {
         "structural": { "earned": [number], "possible": [number] },
