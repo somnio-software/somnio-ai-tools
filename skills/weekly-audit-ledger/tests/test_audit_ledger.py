@@ -121,6 +121,9 @@ class TestUnreviewed(Folder):
         ]))
         self.assertIn("(1)", line)
 
+    def test_a_person_whose_login_ends_in_bot_counts(self):
+        self.assertIn("(0)", self.run_prs(pr(10, "fix/WID-1-n-x", reviews=[("abbot", "COMMENTED")])))
+
     def test_one_human_review_of_any_state_removes_it(self):
         for state in ("APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"):
             self.assertIn("(0)", self.run_prs(pr(10, "fix/WID-1-n-x", reviews=[("tl", state)])), state)
@@ -166,6 +169,17 @@ class TestNotSeen(Folder):
             '- Audit tickets not seen in the last 2 runs, can be closed (1): '
             'WID-1 "Fix WID-1" (task WID-50) last seen 2026-11-09',
         )
+
+    def test_a_project_two_repositories_share_does_not_list_them(self):
+        self.setup_repo([
+            self.runs("2026-11-09", "2026-11-16", "2026-11-23"),
+            issue("WID-1", "audit-fp-abc", "weekly-audit-run-2026-11-09"),
+        ])
+        self.write("gadgets.config.json", {"repo": "acme/gadgets", "jira_project": "WID"})
+        self.write("gadgets.prs.json", [])
+        section = self.section(REPO, "acme/gadgets")
+        self.assertNotIn("- Audit tickets", section)
+        self.assertIn("- Could not see: which repository each run of WID belongs to", section)
 
     def test_seen_in_the_latest_run_or_missing_only_one(self):
         self.assertEqual(self.listed(

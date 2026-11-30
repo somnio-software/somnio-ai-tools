@@ -27,6 +27,7 @@ STILL_PRESENT = re.compile(r"Still present in the (\d{4}-\d{2}-\d{2}) run")
 REVIEW_WAIT = timedelta(hours=72)
 MISSED_RUNS = 2
 MAX_TEXT = 80
+BOTS = {"automata-ai-bot", "copilot-pull-request-reviewer", "dependabot", "github-actions", "renovate"}
 
 
 def dig(value, *keys):
@@ -129,8 +130,9 @@ def seen_dates(issue):
 
 def is_bot(login):
     # ponytail: `gh pr list` (GraphQL) drops the "[bot]" suffix the REST API shows, so an App reviewer is
-    # recognised by name. A bot named otherwise counts as a person and hides its PR; add it here if seen.
-    return login.endswith(("[bot]", "bot")) or login == "copilot-pull-request-reviewer"
+    # recognised by its exact login, never by a suffix that a person's login can end with too ("abbot").
+    # A bot missing from BOTS counts as a person and hides its PR; add it there if seen.
+    return login.endswith("[bot]") or login in BOTS
 
 
 def age(text, now):
@@ -211,14 +213,20 @@ def build_section(folder, repos, now):
                 prs.extend(data)
             else:
                 unseen.append(f"open PRs of {repo}")
+        # The run labels and comments do not name a repository, so in a project two repositories share,
+        # one repository's runs would make the other's tickets look unseen whenever its triage failed.
+        shared = len(members) > 1
+        if shared:
+            unseen.append(f"which repository each run of {project} belongs to, so tickets not seen in 2 runs are not listed")
         if issues is not None:
-            lists = (waiting(issues, now), unreviewed(issues, prs, now), not_seen(issues))
+            lists = (waiting(issues, now), unreviewed(issues, prs, now), [] if shared else not_seen(issues))
             if not any(lists) and not unseen:
                 out.append("Nothing pending.")
                 continue
             out.append(items("Waiting for audit-approved", lists[0]))
             out.append(items("Fixer PRs without review for more than 3 days", lists[1]))
-            out.append(items("Audit tickets not seen in the last 2 runs, can be closed", lists[2]))
+            if not shared:
+                out.append(items("Audit tickets not seen in the last 2 runs, can be closed", lists[2]))
         if unseen:
             out.append(f"- Could not see: {'; '.join(unseen)}")
 

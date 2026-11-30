@@ -104,13 +104,16 @@ always present, so a message without it means the block failed.
   `weekly-audit-fixer` would take once a person approves it.
 - **Fixer PRs without review**: open, not a draft, its branch `fix/<KEY>-n-…` or `chore/<KEY>-n-…`
   names an open `audit-approved` ticket of the project, created more than 72 hours ago, and nobody but
-  its author or a bot has reviewed it.
+  its author or a bot has reviewed it. A bot is a login ending in `[bot]` or one of the script's `BOTS`;
+  any other login counts as a person.
 - **Not seen in the last 2 runs**: open, with an `audit-fp-` label and without `wont-do`. A ticket was
   last seen on the latest of its `weekly-audit-run-<DATE>` labels, its `Still present in the <DATE>
   run.` comments and its creation date; it is listed once the project's trail records 2 runs after that
-  date. A run that leaves no trail is invisible, so the list errs on the short side. It is a reminder,
-  not a verdict: a person checks the reports before closing a ticket, and a task can be closed only
-  when all its children are closed or listed.
+  date. A run that leaves no trail is invisible, so the list errs on the short side. A run's label and
+  comments do not name its repository, so in a project two repositories share this list is left out and
+  "Could not see" says why: one repository's runs would make the other's tickets look unseen whenever
+  its triage failed. It is a reminder, not a verdict: a person checks the reports before closing a
+  ticket, and a task can be closed only when all its children are closed or listed.
 
 Summaries are cut to 80 characters and lose `<` and `>`, so ticket text cannot carry Slack link or
 mention syntax into the message.
