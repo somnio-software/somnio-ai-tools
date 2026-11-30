@@ -407,21 +407,59 @@ class TestUnchanged(PreviousTest):
         self.assertEqual([line.split(":")[0] for line in lines], [f"RUN {self.NEST}", f"RUN {self.REACT}"])
 
 
+class TestRunLine(ReportTest):
+    NAME = f"{DATE}-{KEY}-security-audit.md"
+    LINE = run_line()
+
+    def lines(self, notes):
+        return report_check.run_line_lines(self.write(self.NAME, report(["x"], notes)), self.LINE)
+
+    def test_only_this_runs_line_passes(self):
+        self.assertEqual(self.lines([self.LINE, "> ⚠️ A warning."]), [])
+
+    def test_a_missing_or_other_line_fails_and_prints_the_line_to_carry(self):
+        path = os.path.join(self.tmp.name, self.NAME)
+        cases = {
+            "none": ([], "no '> Run:' line"),
+            "another repository sha": ([run_line(repo_sha="1" * 40)], "its '> Run:' line is not this run's"),
+            "this one and another": ([self.LINE, run_line(ref="2" * 40)], "its '> Run:' line is not this run's"),
+        }
+        for case, (notes, reason) in cases.items():
+            with self.subTest(case=case):
+                self.assertEqual(self.lines(notes), [f"FAIL {path}: {reason}", self.LINE])
+
+    def test_the_line_is_read_from_git(self):
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(SCRIPTS)
+        self.assertEqual(report_check.run_line(config()), this_run())
+
+
+SCRIPTS = os.path.dirname(os.path.abspath(SCRIPT_PATH))
+
+
+def this_run():
+    """The `> Run:` line the script computes when it runs from its own checkout, as the command-line tests do."""
+    head = subprocess.run(["git", "-C", SCRIPTS, "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+    return f"> Run: {REPO} @ {head} · somnio-ai-tools @ {head}"
+
+
 class TestPreviousCommandLine(PreviousTest):
-    def run_script(self, *args):
-        return subprocess.run([sys.executable, SCRIPT_PATH, *args], capture_output=True, text=True)
+    def run_script(self, *args, cwd=SCRIPTS):
+        return subprocess.run([sys.executable, SCRIPT_PATH, *args], capture_output=True, text=True, cwd=cwd)
 
     def test_a_missing_section_exits_2_and_the_noted_report_passes_with_a_warning(self):
         self.write_previous(f"{PREVIOUS_DATE}-{KEY}-security-audit.md", report(SECURITY_SECTIONS))
         cfg = self.write("config.json", json.dumps(config()))
         current = [h for h in SECURITY_SECTIONS if h != "6. Supply Chain Integrity"]
-        path = self.write(self.NAME, report(current, [run_line()]))
+        path = self.write(self.NAME, report(current, [this_run()]))
         result = self.run_script("--previous", self.previous, cfg, DATE, path)
         note = f"> ⚠️ Sections missing since {PREVIOUS_DATE}: Supply Chain Integrity"
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout.splitlines(),
                          [f"FAIL {path}: sections missing since {PREVIOUS_DATE} not noted", note])
-        self.write(self.NAME, report(current, [run_line(), note]))
+        self.write(self.NAME, report(current, [this_run(), note]))
         result = self.run_script("--previous", self.previous, cfg, DATE, path)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout.splitlines(), [
@@ -431,10 +469,21 @@ class TestPreviousCommandLine(PreviousTest):
 
     def test_no_previous_report_notes_and_passes(self):
         cfg = self.write("config.json", json.dumps(config()))
-        path = self.write(self.NAME, report(SECURITY_SECTIONS))
+        path = self.write(self.NAME, report(SECURITY_SECTIONS, [this_run()]))
         result = self.run_script("--previous", self.previous, cfg, DATE, path)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.splitlines(), [f"NOTE {path}: no previous report", f"PASS {path}"])
+
+    def test_a_copied_run_line_exits_2_and_prints_this_runs(self):
+        cfg = self.write("config.json", json.dumps(config()))
+        path = self.write(self.NAME, report(SECURITY_SECTIONS, [run_line()]))
+        result = self.run_script("--previous", self.previous, cfg, DATE, path)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout.splitlines(), [
+            f"FAIL {path}: its '> Run:' line is not this run's", this_run(), f"NOTE {path}: no previous report"])
+        result = self.run_script("--previous", self.previous, cfg, DATE, path, cwd=self.tmp.name)  # not a checkout
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("cannot read the checked-out commits", result.stderr)
 
     def test_unchanged_prints_one_line_per_health_audit_and_exits_0(self):
         cfg = self.write("config.json", json.dumps(health_config()))

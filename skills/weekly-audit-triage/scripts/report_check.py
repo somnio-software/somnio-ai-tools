@@ -11,12 +11,16 @@ The rules are those of the Tech Metrics spreadsheet that reads the reports: refe
 
 With --previous, each report's `## ` sections are also compared with those of the newest earlier report
 of the same key and type in DIR: a missing one fails until the report carries the note line printed
-under the FAIL, and then gives `WARN`. With --unchanged and no reports, it prints `SKIP` or `RUN` for
-each health audit of the config instead, and exits 0 (CLOS-419).
+under the FAIL, and then gives `WARN`. Each report must also carry this run's exact `> Run:` line, which
+the script computes with git (the commit checked out in the working directory, the repository root, and
+the commit this script runs from) and prints under the FAIL when it is missing or another. With
+--unchanged and no reports, it prints `SKIP` or `RUN` for each health audit of the config instead, and
+exits 0 (CLOS-419).
 """
 import json
 import os
 import re
+import subprocess
 import sys
 
 # The report types the Tech Metrics spreadsheet reads. A closed list on purpose: the spreadsheet rejected
@@ -179,6 +183,32 @@ def section_lines(path: str, config: dict, date: str, directory: str) -> list:
     return [f"FAIL {path}: sections missing since {found} not noted", note]
 
 
+def _head(directory: str) -> str:
+    """-> the commit checked out in `directory`; raises OSError or CalledProcessError when git cannot say."""
+    return subprocess.run(["git", "-C", directory, "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def run_line(config: dict) -> str:
+    """-> this run's exact `> Run:` line (D6): the commit checked out in the working directory and the
+    somnio-ai-tools commit this script runs from. Computed, never copied, so the skip (D8) can trust the
+    line a previous report carries."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return f"> Run: {config['repo']} @ {_head('.')} · somnio-ai-tools @ {_head(here)}"
+
+
+def run_line_lines(path: str, expected: str) -> list:
+    """-> a FAIL line and the line the report must carry, unless its only `> Run:` line is `expected`."""
+    text = _read(path)
+    if text is None:
+        return []  # check() already rejects an unreadable or empty report
+    found = [line.rstrip() for line in text.splitlines() if line.startswith("> Run:")]
+    if found == [expected]:
+        return []
+    reason = "no '> Run:' line" if not found else "its '> Run:' line is not this run's"
+    return [f"FAIL {path}: {reason}", expected]
+
+
 def unchanged_lines(config: dict, date: str, directory: str, repo_sha: str, ref: str) -> list:
     """-> `SKIP <key>-<type>: …` or `RUN <key>-<type>: <reason>` for each health audit of the config.
     A health audit is skipped only when its previous report was made from both SHAs and has no warning."""
@@ -243,12 +273,20 @@ def main(argv: list) -> int:
         for line in unchanged_lines(config, argv[1], previous, *unchanged):
             print(line)
         return 0
+    if previous is not None:
+        try:
+            expected = run_line(config)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"cannot read the checked-out commits with git: {exc}", file=sys.stderr)
+            return 2
     failed = False
     for path in argv[2:]:
         reasons = check(path, config, argv[1])
         for reason in reasons:
             print(f"FAIL {path}: {reason}")
-        lines = section_lines(path, config, argv[1], previous) if previous is not None else []
+        lines = []
+        if previous is not None:
+            lines = run_line_lines(path, expected) + section_lines(path, config, argv[1], previous)
         for line in lines:
             print(line)
         reasons += [line for line in lines if line.startswith("FAIL ")]

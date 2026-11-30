@@ -48,7 +48,7 @@ one error per line: the repository is not processed, and the errors go into the 
 | `audits` | no | list | The audits the Weekly checks routine runs on `base_branch` (`skills/weekly-audit-checks`): `{"skill", "path", "report_name"}`. `skill` is one of the types the Tech Metrics spreadsheet reads (below); `path` is where it runs, default `"."`; `report_name` is the key of its report, default the config's. With `audits`, `report_name` and `slack_channel` are required. Two audits may not write the same report. Leave it out in a repository no routine audits. |
 | `dora` | with `dora-metrics` | object | The DORA run, required exactly when `dora-metrics` is an audit: `window_days` (a positive integer, the run's window) and `prod_branch` are required; `type`, `deploy_source`, `tag_pattern` and `provider` are optional and mean what they mean in a repo entry of the `dora-metrics` skill's `config/projects.json`, which checks their values. It is the repository's only DORA config: the routine writes a `projects.json` from it. |
 | `ai_tools_ref` | no | 40-hex SHA | The somnio-ai-tools commit the routines load their skills from: the Weekly checks routine and the routine that runs the fixer. A commit of `main`, lowercase and in full. Moving it is a pull request in this repository, after reading somnio-ai-tools' CHANGELOG between the two commits. Without it the routines load `main`, and their Slack messages say "unpinned". A commit that cannot be fetched stops the run; it never falls back to `main`. |
-| `tools` | no | object | The scan tools the Weekly checks routine installs at the version CI uses, each mapped to the repository file that pins it: `{"gitleaks": ".github/workflows/ci.yml", "trivy": ".github/actions/setup-trivy/action.yml"}`. Keys: `gitleaks` and `trivy`. Paths are relative to the repository root, without `..`. The file sets exactly one `<TOOL>_VERSION:` and one `<TOOL>_SHA256:` value (`weekly-audit-checks/scripts/install_tools.py`). A listed tool runs only as that binary. |
+| `tools` | no | object | The scan tools the Weekly checks routine installs at the version CI uses, each mapped to the repository file that pins it: `{"gitleaks": ".github/workflows/ci.yml", "trivy": ".github/actions/setup-trivy/action.yml"}`. Keys: `gitleaks` and `trivy`. Paths are relative to the repository root, without `..`. The file sets exactly one `<TOOL>_VERSION:` and one `<TOOL>_SHA256:` value (`weekly-audit-checks/scripts/install_tools.py`), and is read on the default branch, like this config. A listed tool runs only as that binary. |
 | `services` | no | list | Services the health audits' tests need, which the Weekly checks routine starts before them: `{"name", "run", "env"}`. `name` is unique; `run` is a command run from the repository root, for at most 10 minutes; `env` (an object of strings, optional) is exported to the health audits and holds local test settings, never a secret. At least one. It is the only command of the config the Weekly checks routine runs. |
 | `_comment` | no | string | Free text for people; ignored. |
 
@@ -88,7 +88,11 @@ python3 <weekly-audit-triage skill folder>/scripts/report_check.py --previous "$
    note line the check prints under its `FAIL`, such as `> ⚠️ Sections missing since 2026-11-16:
    Supply Chain Integrity`. A noted report passes with a `WARN` line. New sections are fine. Headings
    inside code fences do not count. Without an earlier report, or with an empty one, it prints `NOTE
-   <report>: no previous report` and the report passes.
+   <report>: no previous report` and the report passes;
+5. its only `> Run:` line is this run's, which the check computes with `git`: `> Run: <repo> @ <commit
+   checked out in the working directory> · somnio-ai-tools @ <commit the script runs from>`. Run it from
+   the repository root. Otherwise it fails, and the exact line is printed under the `FAIL`. The skip
+   below trusts that line, so it is never copied by hand.
 
 With `--previous DIR --unchanged <repo sha> <ai_tools_ref>` and no reports, it prints for each
 `*-health-audit` of `audits` either `SKIP <key>-<type>: no changes since <sha12> (report of <date>)` or

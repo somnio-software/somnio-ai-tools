@@ -68,10 +68,12 @@ A history scan on a shallow clone reports false positives, so when the last comm
 `false` (the unshallow failed or timed out), Gitleaks is **not installed** for this run, with that error
 as the reason.
 
-When the config has `tools`, install them from the CI files of the commit just checked out:
+When the config has `tools`, install them from the CI files of the default branch, the branch the config
+and the pin come from (one source for everything the run trusts; the audits scan `base_branch`):
 
 ```bash
-python3 "$AI/skills/weekly-audit-checks/scripts/install_tools.py" "$TMPDIR/config.json" . "$TMPDIR/weekly-tools/bin"
+git worktree add -q --detach "$TMPDIR/default-branch" origin/HEAD
+python3 "$AI/skills/weekly-audit-checks/scripts/install_tools.py" "$TMPDIR/config.json" "$TMPDIR/default-branch" "$TMPDIR/weekly-tools/bin"
 export PATH="$TMPDIR/weekly-tools/bin:$PATH"
 ```
 
@@ -93,8 +95,10 @@ that report was not compared. A folder that cannot be listed: nothing is saved.
 
 ```bash
 mkdir -p "$TMPDIR/previous"
-python3 "$AI/skills/weekly-audit-triage/scripts/report_check.py" --previous "$TMPDIR/previous" --unchanged "$REPO_SHA" "$PIN" "$TMPDIR/config.json" "$DATE"
+python3 "$AI/skills/weekly-audit-triage/scripts/report_check.py" --previous "$TMPDIR/previous" --unchanged "$(git rev-parse HEAD)" "$PIN" "$TMPDIR/config.json" "$DATE"
 ```
+
+Run it from the repository root, with the SHA from `git` in the same command: never copy a SHA by hand.
 
 It prints one line per health audit. A `SKIP <key>-<type>: no changes since …` audit does not run this
 week and writes no file; its line goes into the message. A `RUN` audit runs. `security-audit` and
@@ -147,8 +151,9 @@ the `dora-metrics` entry's `report_name`. No file: "not produced", with the scri
 ## 6. Run notes and checks
 
 Every report gets its run notes right after its first line (the title), with no heading: first
-`> Run: <repo> @ $REPO_SHA · somnio-ai-tools @ $AI_SHA` (the full SHAs), then one line per warning
-that applies to it:
+`"> Run: <repo> @ $(git rev-parse HEAD) · somnio-ai-tools @ $(git -C "$AI" rev-parse HEAD)"`, passed to
+the snippet below from the repository root so `git` writes the SHAs, then one line per warning that
+applies to it:
 
 - the security audit, for each tool that was not installed (step 2):
   `> ⚠️ <Tool> not run: <reason>. Its checks were not made this week.`;
@@ -168,15 +173,17 @@ open(path, "w", encoding="utf-8").write("\n".join(lines[:end] + notes + lines[en
 EOF
 ```
 
-Then check them:
+Then check them, from the repository root:
 
 ```bash
 python3 "$AI/skills/weekly-audit-triage/scripts/report_check.py" --previous "$TMPDIR/previous" "$TMPDIR/config.json" "$DATE" "$OUT"/*
 ```
 
-A `FAIL <report>: sections missing since <date> not noted` line is followed by a `> ⚠️ Sections
-missing since …` line: add that exact line to the report with the snippet above, once, and run the
-check again. A report with a `FAIL` line in the last check is **not uploaded**; its reasons go into the
+The check computes this run's `> Run:` line with `git` and verifies each report carries exactly that one:
+next week's skip (step 3) trusts it. A `FAIL <report>: no '> Run:' line` or `… is not this run's` line is
+followed by the exact line: remove any other `> Run:` line and add that one. A `FAIL <report>: sections
+missing since <date> not noted` line is followed by a `> ⚠️ Sections missing since …` line: add that
+exact line with the snippet above. Do both once, and run the check again. A report with a `FAIL` line in the last check is **not uploaded**; its reasons go into the
 message. The others are uploaded; their `WARN` lines go into the message, and `NOTE … no previous
 report` is not a warning. Apart from the note lines, never fix, rename or edit a report to make it pass.
 
