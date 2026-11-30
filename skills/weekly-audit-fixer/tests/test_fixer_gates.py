@@ -225,6 +225,35 @@ class TestPaths(unittest.TestCase):  # AC-4
                       "apps/api/prisma/schema.prisma (apps/api/prisma/)", out)
         self.assertFalse(repo.exists("ran"))
 
+    def test_what_defines_the_checks_is_a_built_in(self):  # CLOS-415 D5: a fix cannot loosen its own gates
+        for path in (".husky/pre-push", ".claude/skills/ship-flow/SKILL.md", ".claude/hooks/gate.sh",
+                     "apps/web/vitest.config.mts", "apps/api/jest.config.ts", "biome.json",
+                     "apps/web/eslint.config.mjs", ".eslintrc.json", "analysis_options.yaml"):
+            self.assertIsNotNone(fixer_gates.excluded_by(path, []), path)
+
+    def test_a_package_json_scripts_change_fails(self):
+        repo = Repo(self, {"apps/web/package.json": json.dumps(
+            {"scripts": {"test": "vitest run"}, "dependencies": {"next": "16.4.3"}})})
+        repo.commit({"apps/web/package.json": json.dumps(
+            {"scripts": {"test": "true"}, "dependencies": {"next": "16.4.3"}})})
+        code, out = repo.gates(verify=MARKER)
+        self.assertEqual(code, 1)
+        self.assertIn("paths: FAIL apps/web/package.json (its scripts)", out)
+        self.assertFalse(repo.exists("ran"))
+
+    def test_a_dependency_bump_passes(self):
+        repo = Repo(self, {
+            "apps/web/package.json": json.dumps(
+                {"scripts": {"test": "vitest run"}, "dependencies": {"next": "16.4.3"}}),
+            "pnpm-workspace.yaml": "overrides:\n  hono: '>=4.13.14'\n"})
+        repo.commit({
+            "apps/web/package.json": json.dumps(
+                {"scripts": {"test": "vitest run"}, "dependencies": {"next": "16.4.6"}}),
+            "pnpm-workspace.yaml": "overrides:\n  hono: '>=4.13.16'\n"})
+        code, out = repo.gates()
+        self.assertEqual(code, 0, out)
+        self.assertIn("paths: pass", out)
+
     def test_every_directory_the_triage_excludes_is_a_built_in(self):
         with open(TRIAGE_SKILL, encoding="utf-8") as fh:
             text = fh.read()

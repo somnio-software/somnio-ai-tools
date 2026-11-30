@@ -99,8 +99,10 @@ and:
    `origin/<base_branch>` that is not empty; at most 400 changed lines (added + deleted, lockfiles too; a
    binary file fails) in at most 2 of the config's `apps`; no path in the config's `excluded_paths` or
    its built-ins (`infra/`, `deploy/` and `migrations/` at any depth, `.github/workflows/`, `.env` and
-   `.env.*`, `*.pem`, `*.key`, and the gate's own inputs `.claude/weekly-audit.json`,
-   `.claude/ship-gate.json` and `.claude/agents/`); a `verify` command for every receipt the base
+   `.env.*`, `*.pem`, `*.key`, the gate's own inputs `.claude/weekly-audit.json`,
+   `.claude/ship-gate.json` and `.claude/agents/`, and what defines the checks: `.husky/`,
+   `.claude/skills/`, `.claude/hooks/`, the test, lint and coverage configs); no change to a
+   `package.json`'s `scripts` (a dependency bump passes); a `verify` command for every receipt the base
    branch's `.claude/ship-gate.json` requires. Then it runs the `verify` commands in order, stopping at
    the first failure (a `when: "dependencies"` one only when a manifest or lockfile changed, unless a
    receipt requires it), and checks they left the tree clean. Its first line names the checked SHA, its

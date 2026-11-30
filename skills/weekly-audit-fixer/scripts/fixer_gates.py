@@ -5,7 +5,8 @@ Usage: fixer_gates.py --config <validated config JSON> [--repo <worktree>]
 
 The config is what weekly-audit-triage's repo_config.py printed for the repository's default branch.
 In order: the tree is clean; the diff against the merge base with origin/<base_branch> is not empty,
-has at most MAX_LINES changed lines in at most MAX_APPS of the config's apps and no excluded path;
+has at most MAX_LINES changed lines in at most MAX_APPS of the config's apps, no excluded path and no
+change to a package.json's `scripts`;
 every receipt the base branch's .claude/ship-gate.json requires has a `verify` command. Then it runs the
 `verify` commands and checks they left the tree clean. It prints one line per gate and ends with
 `RESULT: PASS` or `RESULT: FAIL <gates>`.
@@ -36,8 +37,19 @@ EXCLUDED_ROOT_PATHS = (
     ".claude/weekly-audit.json",
     ".claude/ship-gate.json",
     ".claude/agents/",
+    # What the verify commands run: a fix that edits them could pass verify without proving anything.
+    ".husky/",
+    ".claude/skills/",
+    ".claude/hooks/",
 )
-EXCLUDED_FILE_PATTERNS = (".env", ".env.*", "*.pem", "*.key")
+EXCLUDED_FILE_PATTERNS = (
+    ".env", ".env.*", "*.pem", "*.key",
+    # The test, lint and coverage configs, at any depth. A script cannot tell a raised coverage floor from a
+    # lowered one, so both go to a person. ponytail: JS and Dart names; a repository adds its own in
+    # excluded_paths.
+    "vitest.config.*", "vitest.workspace.*", "jest.config.*", "biome.json", "biome.jsonc",
+    "eslint.config.*", ".eslintrc*", "analysis_options.yaml",
+)
 
 # Manifests and lockfiles, by basename: a `when: "dependencies"` command runs when one of them changed.
 DEPENDENCY_FILES = (
@@ -104,6 +116,25 @@ def excluded_by(path, excluded_paths):
 def is_dependency_file(path):
     name = path.rsplit("/", 1)[-1]
     return any(fnmatch.fnmatchcase(name, pattern) for pattern in DEPENDENCY_FILES)
+
+
+def scripts_changed(repo, merge_base, path):
+    """Whether a package.json's `scripts` differ between the merge base and HEAD: they are what `pnpm test`
+    and the other verify commands run. A dependency bump leaves them alone. Unreadable JSON counts as a change."""
+    def scripts(rev):
+        proc = git(repo, "show", f"{rev}:{path}", check=False)
+        if proc.returncode:
+            return None  # the file is new, or deleted
+        try:
+            return json.loads(proc.stdout).get("scripts")
+        except (ValueError, AttributeError):
+            return INVALID
+
+    before, after = scripts(merge_base), scripts("HEAD")
+    return INVALID in (before, after) or before != after
+
+
+INVALID = object()
 
 
 def redact(line):
@@ -231,6 +262,8 @@ def run_gates(config, repo):
     )
 
     hits = [(path, excluded_by(path, config["excluded_paths"])) for path, _ in files]
+    hits += [(path, "its scripts") for path, _ in files
+             if path.rsplit("/", 1)[-1] == "package.json" and scripts_changed(repo, merge_base, path)]
     gate("paths", ", ".join(f"{path} ({entry})" for path, entry in hits if entry))
 
     must_run = set()
