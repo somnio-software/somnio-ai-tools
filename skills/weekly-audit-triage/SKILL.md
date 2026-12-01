@@ -152,7 +152,9 @@ creates tickets, a person approves which ones an agent may implement.
 - no new behaviour: refactor, tests, lint/format, dead code, dependency bump, docs. Anything that adds a
   behaviour needs a product requirement and a spec first;
 - none of: authentication, roles, OAuth, the authority matrix, the MCP surface, migrations, `infra/`,
-  `.github/workflows/`, `deploy/`, secrets, thresholds in `RULES.md`, any path in the config's
+  `.github/workflows/`, `deploy/`, secrets, thresholds in `RULES.md`, what defines the checks
+  (`.husky/`, `.claude/skills/`, `.claude/hooks/`, test, lint and coverage configs, a `package.json`'s
+  `scripts`; the fixer's gate refuses them), any path in the config's
   `excluded_paths`, or any non-negotiable the repository states in its `CLAUDE.md`. The config adds
   exclusions; it never removes these.
 
