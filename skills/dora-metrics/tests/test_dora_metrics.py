@@ -267,7 +267,7 @@ class TestFormatHumanSummary(unittest.TestCase):
     def test_includes_metrics(self):
         text = dora_metrics.format_human_summary(self._result([self._repo()]), window_days=14)
         self.assertIn("# DORA Metrics — Example Project", text)
-        self.assertIn("## `example-org/example-frontend` (web, mobile) — deploy_source: release", text)
+        self.assertIn("## example-org/example-frontend\n\nType: web, mobile — deploy_source: release\n", text)
         self.assertIn("**Deployment Frequency** (window 14d): 2", text)
         self.assertIn("**Median Lead Time**: 4.3h (n=3)", text)
         self.assertNotIn("**Problems found", text)
@@ -328,7 +328,7 @@ class TestFormatHumanSummary(unittest.TestCase):
             self._result([{"repo": "a/b", "type": [], "deploy_source": "release",
                            "measured": False, "issues": [issue], "warnings": [issue["message"]]}]),
             window_days=14)
-        self.assertIn("## `a/b` — not measured", text)
+        self.assertIn("## a/b\n\nNot measured.\n", text)
         self.assertNotIn("**Deployment Frequency**", text)
         self.assertIn("a/b: the GitHub API returned 404", text)
 
@@ -1583,7 +1583,7 @@ class TestReportMetadata(unittest.TestCase):
 
     def test_metric_bullets_and_headings_are_unchanged(self):
         text = dora_metrics.format_human_summary(self._result([self._repo()]), window_days=14)
-        self.assertIn("## `example-org/example-frontend` (web) — deploy_source: release\n", text)
+        self.assertIn("## example-org/example-frontend\n\nType: web — deploy_source: release\n", text)
         self.assertIn("- **Deployment Frequency** (window 14d): 2\n", text)
         self.assertIn("- **Median Lead Time**: 4.3h (n=3)\n", text)
         no_data = dora_metrics.format_human_summary(
@@ -1592,8 +1592,8 @@ class TestReportMetadata(unittest.TestCase):
 
     def test_metadata_heading_is_not_a_repo_section(self):
         text = dora_metrics.format_human_summary(self._result([self._repo()]), window_days=14)
-        repo_sections = [l for l in text.splitlines() if l.startswith("## `")]
-        self.assertEqual(repo_sections, ["## `example-org/example-frontend` (web) — deploy_source: release"])
+        sections = [l for l in text.splitlines() if l.startswith("## ")]
+        self.assertEqual(sections, ["## example-org/example-frontend", "## Report Metadata"])
 
     def test_every_written_file_ends_with_the_metadata_block(self):
         result = self._result([self._repo(), self._repo("partner-org/example-backend")])
@@ -1634,6 +1634,26 @@ class TestReportMetadata(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dora_metrics.write_output(result, window_days=14, out_dir=tmp, now=dt(self.NOW))
             self.assertEqual([f for f in os.listdir(tmp) if f.endswith(".json")], [])
+
+    def test_each_per_repo_file_passes_the_weekly_report_check(self):
+        """The Weekly checks routine uploads a DORA report only when weekly-audit-triage's
+        report_check.py passes it (CLOS-413 AC-4)."""
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "weekly-audit-triage", "scripts",
+                            "report_check.py")
+        spec = importlib.util.spec_from_file_location("report_check", path)
+        report_check = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(report_check)
+        unmeasured = {"repo": "example-org/example-backend", "type": [], "deploy_source": "release",
+                      "measured": False, "issues": [], "warnings": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            dora_metrics.write_output(self._result([self._repo(), unmeasured]), window_days=14, out_dir=tmp,
+                                      now=dt(self.NOW))
+            for repo in ("example-org/example-frontend", "example-org/example-backend"):
+                key = repo.split("/")[1]
+                config = {"repo": repo, "report_name": key, "dora": {"window_days": 14},
+                          "audits": [{"skill": "dora-metrics", "path": ".", "report_name": key}]}
+                report = os.path.join(tmp, f"2026-09-14-{key}-dora-metrics.md")
+                self.assertEqual(report_check.check(report, config, "2026-09-14"), [], repo)
 
 
 class TestAzureDevOpsFunctions(unittest.TestCase):
