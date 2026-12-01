@@ -150,7 +150,11 @@ class TestRoutineFields(unittest.TestCase):
     def test_an_audit_skill_must_be_an_accepted_type(self):
         _, errors = repo_config.validate(routine(audits=[{"skill": "nextjs-health-audit"}], dora=None))
         self.assertIn("'audits[0].skill' must be one of: security-audit, dora-metrics, nestjs-health-audit, "
-                      "react-health-audit, python-health-audit", errors)
+                      "react-health-audit, python-health-audit, flutter-health-audit", errors)
+
+    def test_a_flutter_health_audit_is_accepted(self):
+        _, errors = repo_config.validate(routine(audits=[{"skill": "flutter-health-audit"}], dora=None))
+        self.assertEqual(errors, [])
 
     def test_audit_entries_are_checked(self):
         _, errors = repo_config.validate(routine(audits=[

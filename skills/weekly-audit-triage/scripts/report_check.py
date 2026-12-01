@@ -22,6 +22,7 @@ ACCEPTED_TYPES = (
     "nestjs-health-audit",
     "react-health-audit",
     "python-health-audit",
+    "flutter-health-audit",
 )
 DORA = "dora-metrics"
 DATED = re.compile(r"(\d{4}-\d{2}-\d{2})-(.+)")

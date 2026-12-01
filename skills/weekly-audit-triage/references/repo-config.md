@@ -73,7 +73,8 @@ report passes. A report passes when:
    row equals `dora.window_days`.
 
 The accepted types are a closed list, `ACCEPTED_TYPES` in `report_check.py`: `security-audit`,
-`dora-metrics`, `nestjs-health-audit`, `react-health-audit` and `python-health-audit`. The spreadsheet
+`dora-metrics`, `nestjs-health-audit`, `react-health-audit`, `python-health-audit` and
+`flutter-health-audit`. The spreadsheet
 rejects `nextjs-health-audit`, `nextjs-security-audit`, `harness-audit`, `weekly-summary` and suffixes
 such as `-api`, so a pattern such as `<tech>-health-audit` is not the rule. A new stack the spreadsheet
 reads is one line there.
