@@ -109,6 +109,13 @@ class TestDecide(unittest.TestCase):
         self.assertEqual((result["steps"], result["failing"]), ([], []))
         self.assertEqual(result["could_not_see"], [f"{WF}: no completed scheduled run on develop in the window"])
 
+    def test_two_steps_with_the_same_name_are_two_steps(self):
+        row, jobs = run("thu", 4)
+        jobs[1]["steps"] = [{"number": 2, "name": AUDIT, "conclusion": "success"},
+                            {"number": 3, "name": AUDIT, "conclusion": "failure"}]
+        [only] = decide((row, jobs))["failing"]
+        self.assertEqual((only["job"], only["step"], only["number"]), ("Dependency advisories", AUDIT, 3))
+
     def test_a_job_that_failed_with_no_failed_step(self):
         row, jobs = run("thu", 4, images="success")
         jobs[0]["conclusion"] = "failure"  # timed out: the running step is cancelled, none failed
@@ -150,6 +157,14 @@ class TestRead(unittest.TestCase):
         result = scans.read(REPO, WF, "develop", NOW, run_gh=FakeGh([], fail_list="HTTP 404: workflow not found"))
         self.assertEqual(result["could_not_see"], [f"{WF}: cannot list its scheduled runs: HTTP 404: workflow not found"])
         self.assertEqual(result["failing"], [])
+
+    def test_a_listing_that_hits_the_limit_may_be_truncated(self):
+        fake = FakeGh([run("thu", i) for i in range(1, scans.LIMIT + 1)])
+        result = scans.read(REPO, WF, "develop", NOW, run_gh=fake)
+        self.assertIn(f"{WF}: the listing returned 100 runs, its limit: older runs of the window may be "
+                      "missing, so a failure they hold is not seen", result["could_not_see"])
+        self.assertNotIn("limit", " ".join(scans.read(REPO, WF, "develop", NOW, run_gh=FakeGh([run("thu", 4)]))
+                                           ["could_not_see"]))
 
     def test_a_run_whose_jobs_cannot_be_read_is_could_not_see_and_the_rest_decide(self):
         fake = FakeGh([run("thu", 4, images="failure"), run("fri", 5)], fail_view={5})

@@ -104,6 +104,9 @@ def _scheduled_scans(scans: list, errors: list) -> None:
         if not isinstance(scan, str) or not WORKFLOW_FILE.fullmatch(scan):
             errors.append(f"'scheduled_scans[{i}]' must be a workflow file name in .github/workflows/, "
                           "such as 'vulnerability-scan.yml'")
+        elif scans.index(scan) != i:  # read twice, every failure would be reported twice
+            errors.append(f"'scheduled_scans[{i}]' repeats 'scheduled_scans[{scans.index(scan)}]': "
+                          "list each workflow once")
 
 
 def validate(data) -> tuple[dict, list]:

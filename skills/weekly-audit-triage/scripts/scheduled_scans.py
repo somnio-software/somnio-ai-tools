@@ -4,12 +4,13 @@
 Usage: scheduled_scans.py <owner/name> <workflow file> <base branch>
 
 Reads the completed scheduled runs of the workflow on the base branch created in the 7 days before now
-(`gh run list`) and each run's jobs (`gh run view --json jobs`). For each (job, step), the latest run of
-the window that ran the step, `success` or `failure`, decides: a failure a later run of the step cleared
-is fixed and not reported, and a step a later run skipped (an image scan that runs only some days) is
-still decided by the run that ran it. Prints JSON with the window, the runs read, every step and its
-deciding run, the failing ones with their step-level finding, and `could_not_see` with the reason (no
-run in the window, a `gh` error, a step every run skipped, a job that failed with no failed step).
+(`gh run list`) and each run's jobs (`gh run view --json jobs`). For each (job, step number, step), the
+latest run of the window that ran the step, `success` or `failure`, decides: a failure a later run of
+the step cleared is fixed and not reported, and a step a later run skipped (an image scan that runs only
+some days) is still decided by the run that ran it. Prints JSON with the window, the runs read, every
+step and its deciding run, the failing ones with their step-level finding, and `could_not_see` with the
+reason (no run in the window, a listing that hit its limit, a `gh` error, a step every run skipped, a
+job that failed with no failed step).
 
 Exit 0 whenever the arguments are valid: a failing step or a `gh` error is data for the triage, not an
 error of this script. Exit 2 for bad arguments. It only reads.
@@ -25,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from repo_config import WORKFLOW_FILE  # noqa: E402  (sibling module: the rule of `scheduled_scans`)
 
 WINDOW = timedelta(days=7)  # the span between two weekly triages
+LIMIT = 100  # `gh run list --limit`: a daily scan needs 7
 RAN = ("success", "failure")
 REPO = re.compile(r"[\w.-]+/[\w.-]+")
 
@@ -65,17 +67,18 @@ def decide(workflow: str, base_branch: str, runs: list, jobs_by_run: dict) -> di
             if job.get("conclusion") in RAN:
                 job_decided.setdefault(job["name"], (job, run))
             for step in job.get("steps") or []:
-                key = (job["name"], step["name"])
+                # Two steps of a job may share a name: the number tells them apart.
+                key = (job["name"], step.get("number", 0), step["name"])
                 seen.add(key)
                 if key not in deciding and step.get("conclusion") in RAN:
-                    deciding[key] = {"job": job["name"], "step": step["name"], "conclusion": step["conclusion"],
-                                     "job_id": job.get("databaseId"), **where}
+                    deciding[key] = {"job": job["name"], "step": step["name"], "number": key[1],
+                                     "conclusion": step["conclusion"], "job_id": job.get("databaseId"), **where}
     steps = [deciding[key] for key in sorted(deciding)]
     failing = [{**s, "finding": finding(workflow, base_branch, s["job"], s["step"])}
                for s in steps if s["conclusion"] == "failure"]
     if not runs:
         could_not_see.append(f"{workflow}: no completed scheduled run on {base_branch} in the window")
-    for job_name, step_name in sorted(seen - set(deciding)):
+    for job_name, _, step_name in sorted(seen - set(deciding)):
         could_not_see.append(f"{workflow}: '{job_name}' / '{step_name}' ran in no run of the window")
     # A timeout or a runner that never started fails the job with no failed step: no step finding
     # covers it, so it is a blind spot to read by hand, not a guessed finding.
@@ -98,11 +101,14 @@ def read(repo: str, workflow: str, base_branch: str, now: datetime, run_gh=gh) -
         runs = json.loads(run_gh(
             "run", "list", "--repo", repo, "--workflow", workflow, "--branch", base_branch,
             "--event", "schedule", "--status", "completed", "--created", f">={_iso(since)}",
-            "--limit", "100", "--json", "databaseId,createdAt,headSha,url,conclusion"))
+            "--limit", str(LIMIT), "--json", "databaseId,createdAt,headSha,url,conclusion"))
     except (GhError, ValueError) as exc:
         out["could_not_see"].append(f"{workflow}: cannot list its scheduled runs: {exc}")
         return out
     jobs_by_run, unreadable = {}, []
+    if len(runs) >= LIMIT:
+        unreadable.append(f"{workflow}: the listing returned {LIMIT} runs, its limit: older runs of the "
+                          "window may be missing, so a failure they hold is not seen")
     for run in runs:
         try:
             jobs_by_run[run["databaseId"]] = json.loads(

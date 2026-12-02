@@ -204,6 +204,13 @@ class TestRender(unittest.TestCase):
         self.assertTrue(body.startswith(f"<!-- dependabot-review head={HEAD} final=false -->"))
         self.assertIn("Not final", body)
 
+    def test_a_failed_check_is_not_final_so_the_next_run_edits_the_same_comment(self):
+        # A flaky check re-run green must not leave "needs work" standing until Dependabot pushes again.
+        body, errors = dr.render(verdict(final=False, verdict="needs work", ci="`api-tests` failed."))
+        self.assertEqual(errors, [])
+        [only] = dr.select_pending([pr(339)], {339: [comment(9, ME, body)]}, ME)
+        self.assertEqual((only["why"], only["comment_id"], only["head_sha"]), ("not final", 9, HEAD))
+
     def test_each_reason_to_refuse(self):
         for overrides, error in [
             ({"verdict": "approve"}, "'verdict' must be one of: ready to merge, needs work, block"),
@@ -219,6 +226,12 @@ class TestRender(unittest.TestCase):
                                                      "with write access it is a command"),
             ({"ci": "@Dependabot recreate"}, "'@dependabot' appears in the body: from an account "
                                              "with write access it is a command"),
+            ({"reason": "`&amp;#64;dependabot rebase`"}, "'@dependabot' appears in the body: from an "
+                                                         "account with write access it is a command"),
+            ({"reason": "ask &#64;rgual-somnio"}, "an '@' outside a code span would ping someone: "
+                                                  "put package names in backticks"),
+            ({"reason": "see the notes <!-- the rest is hidden"}, "a '<!--' outside a code span would "
+                                                                  "hide the rest of the comment"),
         ]:
             with self.subTest(overrides=overrides):
                 _, errors = dr.render(verdict(**overrides))

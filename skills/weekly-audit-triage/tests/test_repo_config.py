@@ -231,6 +231,10 @@ class TestScheduledScans(unittest.TestCase):
         _, errors = repo_config.validate(valid(scheduled_scans="vulnerability-scan.yml"))
         self.assertEqual(errors, ["'scheduled_scans' must be a list"])
 
+    def test_a_workflow_listed_twice_is_named(self):
+        _, errors = repo_config.validate(valid(scheduled_scans=["a.yml", "b.yml", "a.yml"]))
+        self.assertEqual(errors, ["'scheduled_scans[2]' repeats 'scheduled_scans[0]': list each workflow once"])
+
     def test_a_non_string_a_path_or_another_extension_is_named(self):
         for scan in [7, ".github/workflows/scan.yml", "../scan.yml", "scan.json", "scan", "", "scan.yml\n"]:
             with self.subTest(scan=scan):

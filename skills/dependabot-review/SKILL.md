@@ -53,11 +53,17 @@ notes of a grouped pull request can be 65 KB. Read the notes only for a major, i
 gh pr checks <n> --repo <owner/name> --json name,bucket,link,workflow
 ```
 
+Its exit code is not whether CI could be read: without `--json`, `gh pr checks` exits 8 when a check is
+pending and 1 when one failed (with `--json`, gh 2.103 exits 0 either way). Read the buckets it printed;
+CI is "not readable" only when it printed no JSON.
+
 - **Green**: at least one `pass`, and every other check `pass` or `skipping` (Dependabot runs some jobs
   on GitHub-hosted runners and skips others).
 - **Failed**: a `fail` or `cancel`. Name each one and its cause: `gh run view --repo <owner/name> --job
   <job id> --log-failed` (the job id is the last number of the check's `link`), and read the 40 lines
-  before its first `##[error]`; a grep for "error" alone matches passing test names.
+  before its first `##[error]`; a grep for "error" alone matches passing test names. The verdict is
+  `needs work`, **not final**: a flaky check re-run green changes it on the next run, without waiting
+  for Dependabot to push.
 - **Running**: a `pending`. The verdict is `needs work`, **not final**: the next run reviews this head
   again.
 
@@ -68,7 +74,8 @@ treated as major):
 
 1. **Breaking changes**: from the pull request's release notes (`gh pr view <n> --repo <owner/name>
    --json body`), or, when the body is truncated or has none, from the package's GitHub release page or
-   its `CHANGELOG.md`. Notes that cannot be read make the verdict `needs work`, never `ready to merge`.
+   its `CHANGELOG.md`. Notes that cannot be read make the verdict `needs work`, **not final**, never
+   `ready to merge`.
 2. **Usages in the repository**, at the pull request's base: `git grep -n` its imports and requires
    (`from '<pkg>'`, `require('<pkg>')`, subpath imports), `uses: <owner>/<action>@` for an action, and
    the config files of a tool (for TypeScript: every `tsconfig*.json`, `ts-jest`, `tsx`, the build
@@ -80,15 +87,16 @@ treated as major):
    "module"`, no `require` condition) cannot be loaded where the repository loads it with CommonJS (a
    CommonJS Jest or a `require`).
 
-A registry or a page that does not answer leaves the major `needs work` with "release notes not
-readable" or "peers not readable": a gap stays visible, it is never passed.
+A registry or a page that does not answer leaves the major `needs work`, not final, with "release notes
+not readable" or "peers not readable": a gap stays visible, it is never passed, and the next run tries
+again.
 
 ## 4. The verdict
 
 | Verdict | When |
 |:--|:--|
 | `ready to merge` | CI green on the head SHA, and no major, or a major whose breaking changes touch none of the usages found |
-| `needs work` | a check failed, or is still running (not final); a major whose breaking changes touch usages, listed `file:line`; release notes that could not be read; no update could be read from the body ("could not read what it updates") |
+| `needs work` | a check failed or is still running, or release notes or peers could not be read (these three are not final); a major whose breaking changes touch usages, listed `file:line`; no update could be read from the body ("could not read what it updates") |
 | `block` | a major that cannot land alone: a peer the repository keeps on another major (a framework whose packages must move together), or a module format the repository cannot load (an ESM-only package under a CommonJS test runner) |
 
 The worst rule wins: `block` over `needs work` over `ready to merge`. The reason names the rule and the
@@ -109,7 +117,10 @@ Write the verdict to `$TMPDIR/verdict-<n>.json`:
 }
 ```
 
-`updates` is step 1's list, with `usages` added for each major. Then render and check the body:
+`updates` is step 1's list, with `usages` added for each major. `final` is `false` when a check failed or
+is still running, or release notes or peers could not be read: step 1 lists that head again on the next
+run, which edits this same comment. Otherwise `true`: the head is not reviewed again until it changes.
+Then render and check the body:
 
 ```bash
 python3 scripts/dependabot_review.py comment "$TMPDIR/verdict-<n>.json" > "$TMPDIR/comment-<n>.md"
@@ -117,8 +128,8 @@ python3 scripts/dependabot_review.py comment "$TMPDIR/verdict-<n>.json" > "$TMPD
 
 It opens with `<!-- dependabot-review head=<sha> final=<true|false> -->`, the marker step 1 reads, and
 ends saying the skill never merges. Exit 2 means it must not be posted: fix the verdict (an unknown
-verdict, an empty reason or CI line, an `@` outside a code span, `@dependabot` anywhere) and render
-again. Put every package name in backticks: a bare `@scope/name` pings a GitHub user.
+verdict, an empty reason or CI line, an `@` outside a code span, `@dependabot` anywhere, also spelt
+with HTML entities, a `<!--` outside a code span) and render again. Put every package name in backticks: a bare `@scope/name` pings a GitHub user.
 
 **One issue comment per pull request**, never a review:
 
