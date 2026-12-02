@@ -12,6 +12,7 @@ import tarfile
 import tempfile
 import unittest
 import urllib.error
+from unittest import mock
 
 SCRIPT_PATH = os.path.join(os.path.dirname(__file__), "..", "scripts", "install_tools.py")
 _spec = importlib.util.spec_from_file_location("install_tools", SCRIPT_PATH)
@@ -79,10 +80,15 @@ class InstallTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        for name, value in (("system", "Linux"), ("machine", "x86_64")):  # the routine's machine, from any host
+            patcher = mock.patch.object(install_tools.platform, name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.root = os.path.join(tmp.name, "repo")
         self.bin = os.path.join(tmp.name, "bin")
-        self.gitleaks = tarball("gitleaks")
-        self.trivy = tarball("trivy")
+        # Binaries that print their version as the real ones do.
+        self.gitleaks = tarball("gitleaks", b"#!/bin/sh\necho 8.30.1\n")
+        self.trivy = tarball("trivy", b"#!/bin/sh\necho Version: 0.76.0\n")
         self.ci(CI_YML.format(version="8.30.1", sha=sha(self.gitleaks)),
                 SETUP_TRIVY.format(version="0.76.0", sha=sha(self.trivy)))
         self.config = os.path.join(tmp.name, "config.json")
@@ -191,6 +197,21 @@ class TestInstall(InstallTest):
         code, lines = self.run_main(Opener({GITLEAKS_URL: self.gitleaks}))
         self.assertEqual(code, 2)
         self.assertTrue(lines[1].startswith("FAIL trivy: cannot read .github/actions/setup-trivy/action.yml:"), lines)
+
+    def test_a_binary_that_would_not_run_here_fails_closed(self):
+        # Not Linux x86_64: nothing is downloaded, so no binary that cannot execute reaches PATH (D3).
+        with mock.patch.object(install_tools.platform, "machine", return_value="arm64"):
+            opener = Opener({GITLEAKS_URL: self.gitleaks, TRIVY_URL: self.trivy})
+            reason = "CI's asset is for Linux x86_64, this machine is Linux arm64"
+            self.assertEqual(self.run_main(opener), (2, [f"FAIL gitleaks: {reason}", f"FAIL trivy: {reason}"]))
+            self.assertEqual(opener.requested, [])
+        # A binary that does not print the pinned version is removed.
+        other = tarball("gitleaks", b"#!/bin/sh\necho 8.28.0\n")
+        self.ci(ci_yml=CI_YML.format(version="8.30.1", sha=sha(other)))
+        code, lines = self.run_main(Opener({GITLEAKS_URL: other, TRIVY_URL: self.trivy}))
+        self.assertEqual((code, lines), (2, ["FAIL gitleaks: 'gitleaks version' does not print 8.30.1: 8.28.0",
+                                             "OK trivy 0.76.0"]))
+        self.assertEqual(os.listdir(self.bin), ["trivy"])
 
     def test_a_config_without_tools_installs_nothing(self):
         with open(self.config, "w", encoding="utf-8") as fh:

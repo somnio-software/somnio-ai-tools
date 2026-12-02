@@ -45,6 +45,11 @@ DORA_REQUIRED = {"window_days", "prod_branch"}
 # The tools weekly-audit-checks' install_tools.py installs from the CI file that pins them (CLOS-419).
 TOOLS = ("gitleaks", "trivy")
 SERVICE_KEYS = {"name", "run", "env"}
+# `services[].env` holds test settings: a name that changes how programs are found, loaded or parsed by the
+# shell would reach every command of the health audits.
+ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+ENV_RESERVED = {"PATH", "BASH_ENV", "ENV", "IFS", "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND"}
+ENV_RESERVED_PREFIXES = ("LD_", "DYLD_")
 
 
 def _is(value, typ) -> bool:
@@ -134,6 +139,11 @@ def _pins(data: dict, errors: list) -> None:
             env = service.get("env", {})
             if not isinstance(env, dict) or not all(isinstance(value, str) for value in env.values()):
                 errors.append(f"'services[{i}].env' must be an object of strings")
+            for name in sorted(env) if isinstance(env, dict) else []:
+                if not ENV_NAME.fullmatch(name):
+                    errors.append(f"'services[{i}].env.{name}' must be an upper-case name such as DATABASE_URL")
+                elif name in ENV_RESERVED or name.startswith(ENV_RESERVED_PREFIXES):
+                    errors.append(f"'services[{i}].env.{name}' would change how the audits' commands run")
             for key in sorted(set(service) - SERVICE_KEYS):
                 errors.append(f"unknown field 'services[{i}].{key}'")
 

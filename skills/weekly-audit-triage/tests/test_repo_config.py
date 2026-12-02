@@ -271,6 +271,19 @@ class TestPinFields(unittest.TestCase):
         self.assertEqual(self.errors(services=[{"name": "pg", "run": "x", "env": []}]),
                          ["'services[0].env' must be an object of strings"])
 
+    def test_service_env_names_are_checked(self):
+        env = {"DATABASE_URL": "x", "_PORT2": "1", "path": "x", "MY-VAR": "x", "PATH": "/x", "LD_PRELOAD": "x.so",
+               "DYLD_INSERT_LIBRARIES": "x", "BASH_ENV": "x", "IFS": "x"}
+        self.assertEqual(self.errors(services=[{"name": "pg", "run": "x", "env": env}]), [
+            "'services[0].env.BASH_ENV' would change how the audits' commands run",
+            "'services[0].env.DYLD_INSERT_LIBRARIES' would change how the audits' commands run",
+            "'services[0].env.IFS' would change how the audits' commands run",
+            "'services[0].env.LD_PRELOAD' would change how the audits' commands run",
+            "'services[0].env.MY-VAR' must be an upper-case name such as DATABASE_URL",
+            "'services[0].env.PATH' would change how the audits' commands run",
+            "'services[0].env.path' must be an upper-case name such as DATABASE_URL",
+        ])
+
     def test_the_fields_need_no_audits(self):
         self.assertEqual(repo_config.validate(valid(**PINS))[1], [])
 

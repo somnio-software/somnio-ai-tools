@@ -13,10 +13,11 @@ With --previous, each report's `## ` sections are also compared with those of th
 of the same key and type in DIR: a missing one fails until the report carries the note line printed
 under the FAIL, and then gives `WARN`. Each report must also carry this run's exact `> Run:` line, which
 the script computes with git (the commit checked out in the working directory, the repository root, and
-the commit this script runs from) and prints under the FAIL when it is missing or another. With
---unchanged and no reports, it prints `SKIP` or `RUN` for each health audit of the config instead, and
+the commit this script runs from) and the config's hash, and prints under the FAIL when it is missing or
+another. With --unchanged and no reports, it prints `SKIP` or `RUN` for each health audit of the config instead, and
 exits 0 (CLOS-419).
 """
+import hashlib
 import json
 import os
 import re
@@ -38,7 +39,8 @@ DORA = "dora-metrics"
 DATED = re.compile(r"(\d{4}-\d{2}-\d{2})-(.+)")
 WINDOW_ROW = re.compile(r"^\|\s*Measurement window\s*\|\s*(\d+) days\s*\|\s*$", re.MULTILINE)
 # The run notes the Weekly checks routine writes under a report's title (CLOS-419 D6).
-RUN_LINE = re.compile(r"^> Run: \S+ @ ([0-9a-f]{40}) · somnio-ai-tools @ ([0-9a-f]{40})[ \t]*$", re.MULTILINE)
+RUN_LINE = re.compile(r"^> Run: \S+ @ ([0-9a-f]{40}) · somnio-ai-tools @ ([0-9a-f]{40})"
+                      r" · config ([0-9a-f]{12})[ \t]*$", re.MULTILINE)
 WARNING_LINE = re.compile(r"^> ⚠", re.MULTILINE)  # with or without the emoji variation selector
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -189,12 +191,20 @@ def _head(directory: str) -> str:
                           check=True).stdout.strip()
 
 
+def config_hash(config: dict) -> str:
+    """-> 12 hex characters of the sha256 of the validated config as canonical JSON. A config change on the
+    default branch (`services`, `audits[].path`) moves no SHA when `base_branch` is another branch."""
+    canonical = json.dumps(config, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
+
+
 def run_line(config: dict) -> str:
-    """-> this run's exact `> Run:` line (D6): the commit checked out in the working directory and the
-    somnio-ai-tools commit this script runs from. Computed, never copied, so the skip (D8) can trust the
-    line a previous report carries."""
+    """-> this run's exact `> Run:` line (D6): the commit checked out in the working directory, the
+    somnio-ai-tools commit this script runs from and the config's hash. Computed, never copied, so the skip
+    (D8) can trust the line a previous report carries."""
     here = os.path.dirname(os.path.abspath(__file__))
-    return f"> Run: {config['repo']} @ {_head('.')} · somnio-ai-tools @ {_head(here)}"
+    return (f"> Run: {config['repo']} @ {_head('.')} · somnio-ai-tools @ {_head(here)}"
+            f" · config {config_hash(config)}")
 
 
 def run_line_lines(path: str, expected: str) -> list:
@@ -211,8 +221,9 @@ def run_line_lines(path: str, expected: str) -> list:
 
 def unchanged_lines(config: dict, date: str, directory: str, repo_sha: str, ref: str) -> list:
     """-> `SKIP <key>-<type>: …` or `RUN <key>-<type>: <reason>` for each health audit of the config.
-    A health audit is skipped only when its previous report was made from both SHAs and has no warning."""
-    lines = []
+    A health audit is skipped only when its previous report was made from both SHAs and this config, and has
+    no warning. It trusts that only the routine writes the Drive folder the previous reports come from."""
+    lines, digest = [], config_hash(config)
     for audit in config.get("audits") or []:
         key, typ = audit.get("report_name", config["report_name"]), audit["skill"]
         if not typ.endswith("-health-audit"):
@@ -232,6 +243,8 @@ def unchanged_lines(config: dict, date: str, directory: str, repo_sha: str, ref:
             reason = f"the repository is at {repo_sha[:12]}, the report of {found} audited {run.group(1)[:12]}"
         elif run.group(2) != ref:
             reason = f"somnio-ai-tools is at {ref[:12]}, the report of {found} used {run.group(2)[:12]}"
+        elif run.group(3) != digest:
+            reason = f"the config's hash is {digest}, the report of {found} was made with {run.group(3)}"
         else:
             lines.append(f"SKIP {name}: no changes since {repo_sha[:12]} (report of {found})")
             continue

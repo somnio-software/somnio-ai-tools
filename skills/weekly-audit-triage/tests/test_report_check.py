@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -252,8 +253,11 @@ def report(headings, notes=(), title="# Security Audit Report — closebook-fina
     return "\n".join([title, *notes]) + "\n" + body
 
 
-def run_line(repo_sha=REPO_SHA, ref=AI_REF):
-    return f"> Run: {REPO} @ {repo_sha} · somnio-ai-tools @ {ref}"
+CONFIG_HASH = report_check.config_hash(config())
+
+
+def run_line(repo_sha=REPO_SHA, ref=AI_REF, digest=CONFIG_HASH):
+    return f"> Run: {REPO} @ {repo_sha} · somnio-ai-tools @ {ref} · config {digest}"
 
 
 class PreviousTest(ReportTest):
@@ -395,6 +399,14 @@ class TestUnchanged(PreviousTest):
                 self.write_health(notes)
                 self.assertEqual(self.unchanged(**args)[0], f"RUN {self.NEST}: {reason}")
 
+    def test_a_config_change_runs_on_the_same_commits(self):
+        # base_branch other than the default one: a new service changes the config, not the audited SHA.
+        self.write_health([run_line()])
+        changed = {**health_config(), "services": [{"name": "postgres", "run": "service postgresql start"}]}
+        lines = report_check.unchanged_lines(changed, DATE, self.previous, REPO_SHA, AI_REF)
+        self.assertEqual(lines[0], f"RUN {self.NEST}: the config's hash is {report_check.config_hash(changed)}, "
+                                   f"the report of {PREVIOUS_DATE} was made with {CONFIG_HASH}")
+
     def test_no_previous_report_runs(self):
         self.write_health([run_line()], date=DATE)  # the same day is never "previous"
         self.assertEqual(self.unchanged(), [f"RUN {self.NEST}: no previous report",
@@ -429,37 +441,59 @@ class TestRunLine(ReportTest):
                 self.assertEqual(self.lines(notes), [f"FAIL {path}: {reason}", self.LINE])
 
     def test_the_line_is_read_from_git(self):
-        here = os.getcwd()
-        self.addCleanup(os.chdir, here)
-        os.chdir(SCRIPTS)
-        self.assertEqual(report_check.run_line(config()), this_run())
+        # The repository is the working directory; somnio-ai-tools is the checkout the script runs from.
+        _, repo_head = checkout(os.path.join(self.tmp.name, "repo"))
+        script, tools_head = checkout(os.path.join(self.tmp.name, "somnio-ai-tools"))
+        spec = importlib.util.spec_from_file_location("report_check_copy", script)
+        copy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(copy)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(os.path.join(self.tmp.name, "repo"))
+        self.assertEqual(copy.run_line(config()),
+                         f"> Run: {REPO} @ {repo_head} · somnio-ai-tools @ {tools_head} · config {CONFIG_HASH}")
 
 
-SCRIPTS = os.path.dirname(os.path.abspath(SCRIPT_PATH))
+def checkout(directory):
+    """-> (path, HEAD) of a copy of the script committed in a new git repository at `directory`. The tests that
+    read commits with git make their own, so they pass from any directory, in a checkout of this repository or
+    not."""
+    os.makedirs(directory)
+    script = shutil.copy(SCRIPT_PATH, directory)
+    git = ["git", "-C", directory, "-c", "user.name=test", "-c", "user.email=test@example.com",
+           "-c", "commit.gpgsign=false"]
+    for args in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", os.path.basename(directory)]):
+        subprocess.run(git + args, capture_output=True, check=True)
+    return script, subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True,
+                                  check=True).stdout.strip()
 
 
-def this_run():
-    """The `> Run:` line the script computes when it runs from its own checkout, as the command-line tests do."""
-    head = subprocess.run(["git", "-C", SCRIPTS, "rev-parse", "HEAD"], capture_output=True, text=True,
-                          check=True).stdout.strip()
-    return f"> Run: {REPO} @ {head} · somnio-ai-tools @ {head}"
+def this_run(head):
+    """The `> Run:` line the script computes when it runs from the checkout it is in, as the command-line
+    tests do."""
+    return f"> Run: {REPO} @ {head} · somnio-ai-tools @ {head} · config {CONFIG_HASH}"
 
 
 class TestPreviousCommandLine(PreviousTest):
-    def run_script(self, *args, cwd=SCRIPTS):
-        return subprocess.run([sys.executable, SCRIPT_PATH, *args], capture_output=True, text=True, cwd=cwd)
+    def setUp(self):
+        super().setUp()
+        self.checkout = os.path.join(self.tmp.name, "checkout")
+        self.script, self.head = checkout(self.checkout)
+
+    def run_script(self, *args, cwd=None):
+        return subprocess.run([sys.executable, self.script, *args], capture_output=True, text=True,
+                              cwd=cwd or self.checkout)
 
     def test_a_missing_section_exits_2_and_the_noted_report_passes_with_a_warning(self):
         self.write_previous(f"{PREVIOUS_DATE}-{KEY}-security-audit.md", report(SECURITY_SECTIONS))
         cfg = self.write("config.json", json.dumps(config()))
         current = [h for h in SECURITY_SECTIONS if h != "6. Supply Chain Integrity"]
-        path = self.write(self.NAME, report(current, [this_run()]))
+        path = self.write(self.NAME, report(current, [this_run(self.head)]))
         result = self.run_script("--previous", self.previous, cfg, DATE, path)
         note = f"> ⚠️ Sections missing since {PREVIOUS_DATE}: Supply Chain Integrity"
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout.splitlines(),
                          [f"FAIL {path}: sections missing since {PREVIOUS_DATE} not noted", note])
-        self.write(self.NAME, report(current, [this_run(), note]))
+        self.write(self.NAME, report(current, [this_run(self.head), note]))
         result = self.run_script("--previous", self.previous, cfg, DATE, path)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout.splitlines(), [
@@ -469,7 +503,7 @@ class TestPreviousCommandLine(PreviousTest):
 
     def test_no_previous_report_notes_and_passes(self):
         cfg = self.write("config.json", json.dumps(config()))
-        path = self.write(self.NAME, report(SECURITY_SECTIONS, [this_run()]))
+        path = self.write(self.NAME, report(SECURITY_SECTIONS, [this_run(self.head)]))
         result = self.run_script("--previous", self.previous, cfg, DATE, path)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.splitlines(), [f"NOTE {path}: no previous report", f"PASS {path}"])
@@ -480,7 +514,8 @@ class TestPreviousCommandLine(PreviousTest):
         result = self.run_script("--previous", self.previous, cfg, DATE, path)
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout.splitlines(), [
-            f"FAIL {path}: its '> Run:' line is not this run's", this_run(), f"NOTE {path}: no previous report"])
+            f"FAIL {path}: its '> Run:' line is not this run's", this_run(self.head),
+            f"NOTE {path}: no previous report"])
         result = self.run_script("--previous", self.previous, cfg, DATE, path, cwd=self.tmp.name)  # not a checkout
         self.assertEqual(result.returncode, 2)
         self.assertIn("cannot read the checked-out commits", result.stderr)

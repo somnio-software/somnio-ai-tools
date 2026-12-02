@@ -77,14 +77,16 @@ python3 "$AI/skills/weekly-audit-checks/scripts/install_tools.py" "$TMPDIR/confi
 export PATH="$TMPDIR/weekly-tools/bin:$PATH"
 ```
 
-It prints `OK <tool> <version>` or `FAIL <tool>: <reason>` per tool; keep the lines for step 8. A tool
-listed in `tools` runs **only** as `$TMPDIR/weekly-tools/bin/<tool>`. When its line is `FAIL`, or it
+It prints `OK <tool> <version>` or `FAIL <tool>: <reason>` per tool; keep the lines for step 8. It
+fails every tool on anything but Linux x86_64 (CI's asset would not run), and keeps a binary only when
+its version command prints the pinned version. A tool listed in `tools` runs **only** as `$TMPDIR/weekly-tools/bin/<tool>`. When its line is `FAIL`, or it
 is Gitleaks on a shallow checkout, it is not installed for this run: skip every command of that tool in
 the security audit, whatever `command -v` finds, never install it another way, and treat it as the
-audit treats a tool that is not installed. Check `command -v <tool>` prints the path above before the
-security audit: the audit's own commands drop stderr and end in `|| echo`, so a wrong binary or a
-failure would read as a clean scan. A tool with no `tools` entry runs as the audit says, and the
-message calls it unpinned.
+audit treats a tool that is not installed. Before the security audit, check that `command -v <tool>`
+prints the path above **and** that `gitleaks version` / `trivy --version` prints the version of its `OK`
+line; otherwise it is not installed for this run, with that as the reason. The audit's own commands drop
+stderr and end in `|| echo`, so a wrong binary or a failure would read as a clean scan. A tool with no
+`tools` entry runs as the audit says, and the message calls it unpinned.
 
 ## 3. Previous reports and what did not change
 
@@ -102,15 +104,34 @@ Run it from the repository root, with the SHA from `git` in the same command: ne
 
 It prints one line per health audit. A `SKIP <key>-<type>: no changes since …` audit does not run this
 week and writes no file; its line goes into the message. A `RUN` audit runs. `security-audit` and
-`dora-metrics` are never listed: they always run.
+`dora-metrics` are never listed: they always run. A skip needs the previous report's `> Run:` line to
+hold this repository SHA, this pin and this config's hash, so a config change runs the health audits
+even when `base_branch` did not move. The skip trusts that only this routine writes `drive_folder`: a
+report someone else uploads there with a `> Run:` line can skip a week.
 
 ## 4. Run the audits
 
 When the config has `services` and at least one health audit runs, start them first, in order, from
-the repository root: export the entry's `env`, then run its `run` with `timeout 600 bash -c '<run>'`. A
-non-zero exit or the timeout means the service did not start; the reason is `exit <code>` or `timed
-out after 10 minutes`. Export the `env` of every service that started in each command of the health
-audits. Never print or write a value of `env`.
+the repository root, with this snippet: it passes each `run` to `bash -c` as one argument and its `env`
+through the environment, so no quote in them needs escaping. Each `run` must start its service in the
+background and return.
+
+```bash
+python3 - "$TMPDIR/config.json" <<'EOF'
+import json, os, subprocess, sys
+for service in json.load(open(sys.argv[1])).get("services") or []:
+    try:
+        code = subprocess.run(["bash", "-c", service["run"]], env={**os.environ, **service.get("env", {})},
+                              timeout=600).returncode
+        reason = f"exit {code}" if code else None
+    except subprocess.TimeoutExpired:
+        reason = "timed out after 10 minutes"
+    print(f"FAIL {service['name']}: {reason}" if reason else f"OK {service['name']}")
+EOF
+```
+
+A `FAIL` line means that service did not start, with its reason. Export the `env` of every service that
+started in each command of the health audits. Never print or write a value of `env`.
 
 Then, for each entry of `audits` other than `dora-metrics` and the skipped ones, in order, one at a
 time: read `$AI/skills/<skill>/SKILL.md` and follow it on the entry's `path` (the repository root when it
@@ -150,9 +171,8 @@ the `dora-metrics` entry's `report_name`. No file: "not produced", with the scri
 
 ## 6. Run notes and checks
 
-Every report gets its run notes right after its first line (the title), with no heading: first
-`"> Run: <repo> @ $(git rev-parse HEAD) · somnio-ai-tools @ $(git -C "$AI" rev-parse HEAD)"`, passed to
-the snippet below from the repository root so `git` writes the SHAs, then one line per warning that
+Every report gets its run notes right after its first line (the title), with no heading: this run's
+`> Run:` line, which the check below prints (never write it by hand), and one line per warning that
 applies to it:
 
 - the security audit, for each tool that was not installed (step 2):
@@ -179,10 +199,12 @@ Then check them, from the repository root:
 python3 "$AI/skills/weekly-audit-triage/scripts/report_check.py" --previous "$TMPDIR/previous" "$TMPDIR/config.json" "$DATE" "$OUT"/*
 ```
 
-The check computes this run's `> Run:` line with `git` and verifies each report carries exactly that one:
-next week's skip (step 3) trusts it. A `FAIL <report>: no '> Run:' line` or `… is not this run's` line is
-followed by the exact line: remove any other `> Run:` line and add that one. A `FAIL <report>: sections
-missing since <date> not noted` line is followed by a `> ⚠️ Sections missing since …` line: add that
+The check computes this run's `> Run:` line, `> Run: <repo> @ <commit checked out> · somnio-ai-tools @
+<commit of $AI> · config <hash>`, with `git` and the config's hash (12 hex characters of the sha256 of
+`$TMPDIR/config.json` as canonical JSON), and verifies each report carries exactly that one: next week's
+skip (step 3) trusts it. A `FAIL <report>: no '> Run:' line` or `… is not this run's` line is followed by
+the exact line: remove any other `> Run:` line and add that one with the snippet above. A `FAIL
+<report>: sections missing since <date> not noted` line is followed by a `> ⚠️ Sections missing since …` line: add that
 exact line with the snippet above. Do both once, and run the check again. A report with a `FAIL` line in the last check is **not uploaded**; its reasons go into the
 message. The others are uploaded; their `WARN` lines go into the message, and `NOTE … no previous
 report` is not a warning. Apart from the note lines, never fix, rename or edit a report to make it pass.
@@ -247,8 +269,8 @@ Repository: <owner/name>
 Load the procedure at the somnio-ai-tools commit this repository pins. In this checkout, run:
 git remote set-head origin --auto
 REF="$(git show origin/HEAD:.claude/weekly-audit.json | python3 -c 'import json, sys; print(json.load(sys.stdin).get("ai_tools_ref") or "main")' || echo main)"
-git init -q "$TMPDIR/somnio-ai-tools" && git -C "$TMPDIR/somnio-ai-tools" fetch -q --depth 1 https://github.com/somnio-software/somnio-ai-tools.git "$REF" && git -C "$TMPDIR/somnio-ai-tools" checkout -q FETCH_HEAD
-Then read and follow $TMPDIR/somnio-ai-tools/skills/weekly-audit-checks/SKILL.md for the repository above, which is this checkout. A skill it names is the folder of that name under $TMPDIR/somnio-ai-tools/skills. If the fetch fails, never load main instead: post "Weekly checks <owner/name>: cannot load somnio-ai-tools at <REF>: <error>" to the slack_channel of that same config file (not in a dry run), do nothing else, and end the session with the error.
+[[ "$REF" = main || "$REF" =~ ^[0-9a-f]{40}$ ]] && git init -q "$TMPDIR/somnio-ai-tools" && git -C "$TMPDIR/somnio-ai-tools" fetch -q --depth 1 -- https://github.com/somnio-software/somnio-ai-tools.git "$REF" && git -C "$TMPDIR/somnio-ai-tools" checkout -q FETCH_HEAD
+Then read and follow $TMPDIR/somnio-ai-tools/skills/weekly-audit-checks/SKILL.md for the repository above, which is this checkout. A skill it names is the folder of that name under $TMPDIR/somnio-ai-tools/skills. If REF is neither main nor a 40-character hex SHA, or the fetch fails, never load main instead: post "Weekly checks <owner/name>: cannot load somnio-ai-tools at <REF>: <error>" to the slack_channel of that same config file (not in a dry run), do nothing else, and end the session with the error.
 ```
 
 The routine's checkout is the repository; it needs the Google Drive and Slack connectors, with write

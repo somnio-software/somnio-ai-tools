@@ -5,15 +5,19 @@ Usage: install_tools.py <validated config JSON> <repo root> <bin dir>
 
 For each entry of the config's `tools` (tool -> repository file), reads exactly one `<TOOL>_VERSION:` and
 one `<TOOL>_SHA256:` value from that file, downloads the linux x64 release asset CI downloads, checks its
-sha256 before extracting anything, and writes the binary to `<bin dir>/<tool>`. Prints `OK <tool>
-<version>` or `FAIL <tool>: <reason>` for every tool, and exits 0 when all are OK, 2 otherwise.
+sha256 before extracting anything, writes the binary to `<bin dir>/<tool>`, and keeps it only when its
+version command prints the pinned version. On anything but Linux x86_64 every tool fails: that asset would
+not run there, and a scan that does not run reads as a clean one (D3). Prints `OK <tool> <version>` or
+`FAIL <tool>: <reason>` for every tool, and exits 0 when all are OK, 2 otherwise.
 """
 import hashlib
 import http.client
 import io
 import json
 import os
+import platform
 import re
+import subprocess
 import sys
 import tarfile
 import urllib.error
@@ -24,7 +28,9 @@ ASSETS = {
     "gitleaks": "https://github.com/gitleaks/gitleaks/releases/download/v{v}/gitleaks_{v}_linux_x64.tar.gz",
     "trivy": "https://github.com/aquasecurity/trivy/releases/download/v{v}/trivy_{v}_Linux-64bit.tar.gz",
 }
-TIMEOUT = 60  # seconds, per network operation; no retry
+# The command that prints each binary's version.
+VERSION_ARGS = {"gitleaks": ["version"], "trivy": ["--version"]}
+TIMEOUT = 60  # seconds, per network operation and per version command; no retry
 VALUES = {"VERSION": re.compile(r"\d+\.\d+\.\d+"), "SHA256": re.compile(r"[0-9a-f]{64}")}
 
 
@@ -52,6 +58,8 @@ def install(tool: str, path: str, repo_root: str, bin_dir: str, opener=urllib.re
     """-> the installed version; Failure with the reason otherwise. Writes nothing unless the hash matches."""
     if tool not in ASSETS:
         raise Failure(f"not a tool this script installs ({', '.join(ASSETS)})")
+    if platform.system() != "Linux" or platform.machine().lower() not in ("x86_64", "amd64"):
+        raise Failure(f"CI's asset is for Linux x86_64, this machine is {platform.system()} {platform.machine()}")
     try:
         with open(os.path.join(repo_root, path), encoding="utf-8") as fh:
             pin = pinned(tool, path, fh.read())
@@ -82,6 +90,15 @@ def install(tool: str, path: str, repo_root: str, bin_dir: str, opener=urllib.re
     with open(target, "wb") as fh:
         fh.write(binary)
     os.chmod(target, 0o755)
+    try:
+        shown = subprocess.run([target, *VERSION_ARGS[tool]], capture_output=True, text=True, timeout=TIMEOUT)
+        output, code = shown.stdout + shown.stderr, shown.returncode
+    except (OSError, subprocess.SubprocessError) as exc:  # a binary that cannot execute here included
+        output, code = str(exc), None
+    if code != 0 or not re.search(rf"(?<![\d.]){re.escape(pin['VERSION'])}(?![\d.])", output):
+        os.remove(target)
+        raise Failure(f"'{tool} {' '.join(VERSION_ARGS[tool])}' does not print {pin['VERSION']}: "
+                      f"{output.strip()[:200] or f'exit {code}'}")
     return pin["VERSION"]
 
 
