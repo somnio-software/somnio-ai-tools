@@ -4,10 +4,12 @@
 Usage: audit_ledger.py <folder> <owner/name>... [--now <ISO 8601>]
 
 The folder holds, per repository, <name>.config.json (the output of the weekly-audit-triage skill's
-repo_config.py) and <name>.prs.json (`gh pr list --json`), and per Jira project one or more
-<KEY>.jira*.json search pages (a list, {"issues": [...]} or {"issues": {"nodes": [...]}}). A missing
-or unreadable file is listed under "Could not see", never guessed. No network, no command: it only
-reads that folder. Exits 0 with the section, or 2 on a usage error.
+repo_config.py) and <name>.prs.json (`gh pr list --limit 200 --json`), and per Jira project one or more
+<KEY>.jira*.json pages (a list, {"issues": [...]} or {"issues": {"nodes": [...]}}) of issues with their
+key and the fields summary, status, labels, parent, created and comment. A missing or unreadable file,
+an issue without a key or a status, and a PR list that hit its limit are listed under "Could not see",
+never guessed. No network, no command: it only reads that folder. Exits 0 with the section, or 2 on a
+usage error.
 """
 import argparse
 import glob
@@ -27,6 +29,7 @@ STILL_PRESENT = re.compile(r"Still present in the (\d{4}-\d{2}-\d{2}) run")
 REVIEW_WAIT = timedelta(hours=72)
 MISSED_RUNS = 2
 MAX_TEXT = 80
+PR_LIMIT = 200  # the --limit of the SKILL.md `gh pr list`, which returns the newest PRs first
 BOTS = {"automata-ai-bot", "copilot-pull-request-reviewer", "dependabot", "github-actions", "renovate"}
 
 
@@ -58,8 +61,11 @@ def parse_day(text):
 
 
 def clean(text):
-    """Ticket text is data: no Slack link or mention syntax, one line, at most 80 characters."""
-    text = " ".join(str(text or "").replace("<", "").replace(">", "").split())
+    """Ticket text is data: no Slack link or mention syntax, one line, at most 80 characters.
+
+    A " becomes ' so that it cannot close the item's quotes.
+    """
+    text = " ".join(str(text or "").replace("<", "").replace(">", "").replace('"', "'").split())
     return text if len(text) <= MAX_TEXT else text[: MAX_TEXT - 1] + "…"
 
 
@@ -108,6 +114,9 @@ def load_issues(folder, project, unseen):
             issue["comments"].extend(comments if isinstance(comments, list) else [])
     if keyless:
         unseen.append(f"{keyless} {project} issue(s) without a key")
+    statusless = sum(1 for i in issues.values() if status(i) is None)
+    if statusless:
+        unseen.append(f"{statusless} {project} issue(s) without a status")
     return issues if read else None
 
 
@@ -116,8 +125,14 @@ def labels(issue):
     return {l for l in value if isinstance(l, str)} if isinstance(value, list) else set()
 
 
+def status(issue):
+    value = dig(issue, "status", "statusCategory", "key")
+    return value if isinstance(value, str) and value else None
+
+
 def is_open(issue):
-    return dig(issue, "status", "statusCategory", "key") != "done"
+    # An issue without a status is neither open nor done: it is left out and "Could not see" counts it.
+    return status(issue) not in (None, "done")
 
 
 def seen_dates(issue):
@@ -211,6 +226,8 @@ def build_section(folder, repos, now):
             data = read_json(os.path.join(folder, repo.split("/")[1] + ".prs.json"))
             if isinstance(data, list):
                 prs.extend(data)
+                if len(data) >= PR_LIMIT:
+                    unseen.append(f"open PRs of {repo} older than its newest {PR_LIMIT}")
             else:
                 unseen.append(f"open PRs of {repo}")
         # The run labels and comments do not name a repository, so in a project two repositories share,
@@ -226,7 +243,7 @@ def build_section(folder, repos, now):
             out.append(items("Waiting for audit-approved", lists[0]))
             out.append(items("Fixer PRs without review for more than 3 days", lists[1]))
             if not shared:
-                out.append(items("Audit tickets not seen in the last 2 runs, can be closed", lists[2]))
+                out.append(items("Audit tickets not seen in the last 2 runs, possibly gone, check the reports", lists[2]))
         if unseen:
             out.append(f"- Could not see: {'; '.join(unseen)}")
 

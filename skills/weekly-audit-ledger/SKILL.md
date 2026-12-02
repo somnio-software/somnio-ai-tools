@@ -28,7 +28,8 @@ every command because a shell variable does not survive between commands. `scrip
 reads only that folder and prints the section.
 
 A read that fails is retried once. If it still fails, its file is left out: the script then lists it
-under "Could not see", so nothing is guessed. Never write a file by hand that a read did not return.
+under "Could not see", so nothing is guessed. Never write a Jira page for a read that failed, or a value
+that a read did not return.
 
 ## 1. Each repository's config
 
@@ -38,12 +39,13 @@ validate it with the `weekly-audit-triage` skill's validator (in a clone of somn
 says:
 
 ```bash
-gh api repos/<owner>/<name>/contents/.claude/weekly-audit.json --jq .content | base64 -d > "$LEDGER/<name>.weekly-audit.json"
-python3 <weekly-audit-triage skill folder>/scripts/repo_config.py "$LEDGER/<name>.weekly-audit.json" > "$LEDGER/<name>.config.json"
+gh api -H "Accept: application/vnd.github.raw" repos/<owner>/<name>/contents/.claude/weekly-audit.json > "$LEDGER/<name>.weekly-audit.json" \
+  && python3 <weekly-audit-triage skill folder>/scripts/repo_config.py "$LEDGER/<name>.weekly-audit.json" > "$LEDGER/<name>.config.json"
 ```
 
-A 404 means the repository has no config: do not retry it. Exit 2 leaves `<name>.config.json` empty,
-and the script reports "no valid .claude/weekly-audit.json on its default branch".
+A 404 (`gh: Not Found (HTTP 404)`, exit 1) means the repository has no config: do not retry it; the
+`&&` skips the validator, so there is no `<name>.config.json`. Exit 2 of the validator leaves it empty.
+Either way the script reports "no valid .claude/weekly-audit.json on its default branch".
 
 ## 2. The Jira issues of each project
 
@@ -54,13 +56,26 @@ For each distinct `jira_project` `<KEY>` of the valid configs, search with the A
 project = <KEY> AND labels = "weekly-audit" AND (statusCategory != Done OR resolved >= -45d)
 ```
 
-with fields `summary,status,labels,parent,created,comment`. Save each page, as the connector returned
-it, as `$LEDGER/<KEY>.jira.<n>.json` (`n` = 1, 2, …). A page may be a list of issues,
-`{"issues": [...]}` or `{"issues": {"nodes": [...]}}`; each issue keeps its `key` and those `fields`.
+with fields `summary,status,labels,parent,created,comment`. Do not save a page as the connector
+returns it: whole pages with ADF bodies are large enough to break a run. Write each page as
+`$LEDGER/<KEY>.jira.<n>.json` (`n` = 1, 2, …), a JSON list with one entry per issue: its `key` and,
+under `fields`, the six fields the script reads, each copied from the read:
+
+- `summary`, `labels` and `created` as returned;
+- `status`: only `{"statusCategory": {"key": …}}`;
+- `parent`: only `{"key": …}`, left out when the issue has no parent;
+- `comment`: `{"comments": [...]}`, each comment only `{"body": "<its text>"}` (an ADF body becomes its
+  plain text).
+
+```json
+[{"key": "CLOS-374", "fields": {"summary": "Remove unused dependency lodash from apps/web", "status": {"statusCategory": {"key": "new"}}, "labels": ["weekly-audit", "audit-fp-1a2b3c4d5e", "audit-auto-fixable"], "parent": {"key": "CLOS-370"}, "created": "2026-11-09T17:14:31.214-0300", "comment": {"comments": [{"body": "Still present in the 2026-11-16 run."}]}}}]
+```
 
 When an issue's `fields.comment.total` is larger than the comments the search returned, read its
-comments newest first (`listJiraIssueComments`, `orderBy: "-created"`) and keep every one that says
-`Still present in the … run`. Save them in one more page, `$LEDGER/<KEY>.jira.comments.json`:
+comments newest first (`listJiraIssueComments`, `orderBy: "-created"`; if that tool is not available,
+`getJiraIssue` with the `comment` field) and keep every one that says `Still present in the … run`.
+Save them in one more page, `$LEDGER/<KEY>.jira.comments.json`, in the same shape with only `key` and
+`comment`:
 
 ```json
 [{"key": "CLOS-374", "fields": {"comment": {"comments": [{"body": "Still present in the 2026-11-16 run."}]}}}]
@@ -74,7 +89,8 @@ The script merges the pages by issue key and joins their comments.
 gh pr list --repo <owner>/<name> --state open --limit 200 --json number,title,url,headRefName,isDraft,createdAt,author,reviews > "$LEDGER/<name>.prs.json"
 ```
 
-An empty list `[]` is valid: the repository has no open pull request.
+An empty list `[]` is valid: the repository has no open pull request. `gh pr list` returns the newest
+first, so a list of 200 may leave the oldest out: the script then says so under "Could not see".
 
 ## 4. The section
 
@@ -92,7 +108,7 @@ Audit pending — <YYYY-MM-DD> UTC
 <KEY> · <owner/name>[, <owner/name>]
 - Waiting for audit-approved (n): <ISSUE> "<summary>" <d>d; …  | none
 - Fixer PRs without review for more than 3 days (n): #<num> <url> (<ISSUE>) <d>d; …  | none
-- Audit tickets not seen in the last 2 runs, can be closed (n): <ISSUE> "<summary>" (task <PARENT>) last seen <date>; …  | none
+- Audit tickets not seen in the last 2 runs, possibly gone, check the reports (n): <ISSUE> "<summary>" (task <PARENT>) last seen <date>; …  | none
 - Could not see: <what>
 ```
 
@@ -112,11 +128,16 @@ always present, so a message without it means the block failed.
   date. A run that leaves no trail is invisible, so the list errs on the short side. A run's label and
   comments do not name its repository, so in a project two repositories share this list is left out and
   "Could not see" says why: one repository's runs would make the other's tickets look unseen whenever
-  its triage failed. It is a reminder, not a verdict: a person checks the reports before closing a
-  ticket, and a task can be closed only when all its children are closed or listed.
+  its triage failed. Nor do they name the report (security, health, DORA) a ticket came from, so a
+  report missing two Mondays while the others run lists its tickets too: the list says "possibly
+  gone, check the reports", never that they can be closed. It is a reminder, not a verdict: a person
+  checks the reports before closing a ticket, and a task can be closed only when all its children are
+  closed or listed.
+
+An issue without a status is counted under "Could not see" and left out of the three lists.
 
 Summaries are cut to 80 characters and lose `<` and `>`, so ticket text cannot carry Slack link or
-mention syntax into the message.
+mention syntax into the message; a `"` becomes `'`, so it cannot close the item's quotes.
 
 ## 5. Hard limits
 
@@ -132,9 +153,9 @@ The TL adds this block to the TL watch prompt, after its current text, and keeps
 ```
 ## Audit pending
 
-Read-only. Clone somnio-ai-tools into $TMPDIR:
-  gh repo clone somnio-software/somnio-ai-tools "$TMPDIR/somnio-ai-tools" -- --depth 1 -q
-Follow $TMPDIR/somnio-ai-tools/skills/weekly-audit-ledger/SKILL.md, steps 1 to 5, for these
+Read-only. Clone somnio-ai-tools into ${TMPDIR:-/tmp}:
+  gh repo clone somnio-software/somnio-ai-tools "${TMPDIR:-/tmp}/somnio-ai-tools" -- --depth 1 -q
+Follow ${TMPDIR:-/tmp}/somnio-ai-tools/skills/weekly-audit-ledger/SKILL.md, steps 1 to 5, for these
 repositories, in this order:
   somnio-products/closebook-finance-platform
   somnio-products/beacon

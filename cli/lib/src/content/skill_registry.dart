@@ -532,7 +532,7 @@ class SkillRegistry {
       description:
           'Lists what the weekly audits wait on people for: tickets without '
           'audit-approved, fixer PRs without review, and tickets whose '
-          'finding is gone. Read-only.',
+          'finding may be gone. Read-only.',
       planRelativePath: 'skills/weekly-audit-ledger/SKILL.md',
       assetDirectories: ['skills/weekly-audit-ledger/scripts'],
     ),

@@ -166,9 +166,19 @@ class TestNotSeen(Folder):
         ])
         self.assertEqual(
             self.line("- Audit tickets"),
-            '- Audit tickets not seen in the last 2 runs, can be closed (1): '
+            '- Audit tickets not seen in the last 2 runs, possibly gone, check the reports (1): '
             'WID-1 "Fix WID-1" (task WID-50) last seen 2026-11-09',
         )
+
+    def test_another_reports_runs_count_so_it_never_says_can_be_closed(self):
+        # The trail does not name the report (security, health, DORA) a ticket came from: a report missing
+        # two Mondays while the others run lists its tickets, so the title only asks to check the reports.
+        self.setup_repo([
+            self.runs("2026-11-16", "2026-11-23"),
+            issue("WID-1", "audit-fp-dora", "weekly-audit-run-2026-11-09"),
+        ])
+        self.assertIn("possibly gone, check the reports (1): WID-1 ", self.line("- Audit tickets"))
+        self.assertNotIn("can be closed", self.section())
 
     def test_a_project_two_repositories_share_does_not_list_them(self):
         self.setup_repo([
@@ -257,6 +267,19 @@ class TestSection(Folder):
                                   "1 WID issue(s) without a key"])
         self.assertIn("(3): WID-1 ", self.line("- Waiting"))
 
+    def test_an_issue_without_a_status_is_could_not_see_not_open(self):
+        no_status = issue("WID-1", "audit-auto-fixable")
+        del no_status["fields"]["status"]
+        self.setup_repo([no_status])
+        lines = self.section().splitlines()
+        self.assertIn("- Waiting for audit-approved (0): none", lines)
+        self.assertEqual(lines[-1], "- Could not see: 1 WID issue(s) without a status")
+
+    def test_a_pr_list_at_its_limit_is_could_not_see(self):
+        self.setup_repo(prs=[pr(n, "feat/x") for n in range(ledger.PR_LIMIT)])
+        self.assertEqual(self.section().splitlines()[-1],
+                         "- Could not see: open PRs of acme/widgets older than its newest 200")
+
     def test_every_page_unreadable_is_could_not_see(self):
         self.setup_repo()
         self.write("WID.jira.1.json", "[")
@@ -270,6 +293,10 @@ class TestSection(Folder):
         self.assertTrue(text.startswith("Remove !channel and https://evil|click from xxx"))
         self.assertTrue(text.endswith("…"))
         self.assertNotRegex(text, "[<>\n]")
+
+    def test_a_quote_in_a_summary_keeps_the_item_quoted(self):
+        self.setup_repo([issue("WID-1", "audit-auto-fixable", summary='Use "strict" mode')])
+        self.assertEqual(self.line("- Waiting"), '- Waiting for audit-approved (1): WID-1 "Use \'strict\' mode" 18d')
 
     def test_dates_with_z_and_jira_offsets(self):
         self.assertEqual(str(ledger.parse_time("2026-11-09T23:30:00.000-0300")), "2026-11-10 02:30:00+00:00")
