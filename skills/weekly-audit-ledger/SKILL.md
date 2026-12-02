@@ -50,7 +50,9 @@ Either way the script reports "no valid .claude/weekly-audit.json on its default
 ## 2. The Jira issues of each project
 
 For each distinct `jira_project` `<KEY>` of the valid configs, search with the Atlassian connector
-(`searchJiraIssuesUsingJql`, `maxResults` 100, following `nextPageToken` until the last page):
+(`searchJiraIssuesUsingJql`, `maxResults` 100, following the page cursor until the last page: the
+claude.ai connector answers `pageInfo.hasNextPage` and `endCursor`, the REST API `nextPageToken` and
+`isLast`):
 
 ```
 project = <KEY> AND labels = "weekly-audit" AND (statusCategory != Done OR resolved >= -45d)
@@ -64,14 +66,19 @@ under `fields`, the six fields the script reads, each copied from the read:
 - `summary`, `labels` and `created` as returned;
 - `status`: only `{"statusCategory": {"key": …}}`;
 - `parent`: only `{"key": …}`, left out when the issue has no parent;
-- `comment`: `{"comments": [...]}`, each comment only `{"body": "<its text>"}` (an ADF body becomes its
-  plain text).
+- `comment`: `{"comments": [...]}` with only the comments that say `Still present in the … run`, each
+  only `{"body": "<its text>"}` (an ADF or markdown body becomes its plain text). The script reads
+  nothing else from comments, and every body copied by hand is a chance to mistype one.
+
+A search that returns no issue still writes `$LEDGER/<KEY>.jira.1.json` as `[]`: without that page the
+script reports the project under "Could not see" instead of "Nothing pending".
 
 ```json
 [{"key": "CLOS-374", "fields": {"summary": "Remove unused dependency lodash from apps/web", "status": {"statusCategory": {"key": "new"}}, "labels": ["weekly-audit", "audit-fp-1a2b3c4d5e", "audit-auto-fixable"], "parent": {"key": "CLOS-370"}, "created": "2026-11-09T17:14:31.214-0300", "comment": {"comments": [{"body": "Still present in the 2026-11-16 run."}]}}}]
 ```
 
-When an issue's `fields.comment.total` is larger than the comments the search returned, read its
+When an issue's `fields.comment.total` is larger than the comments the search returned, or a returned
+comment was cut (`bodyTruncated: true`, or a body that ends in `…`), read its
 comments newest first (`listJiraIssueComments`, `orderBy: "-created"`; if that tool is not available,
 `getJiraIssue` with the `comment` field) and keep every one that says `Still present in the … run`.
 Save them in one more page, `$LEDGER/<KEY>.jira.comments.json`, in the same shape with only `key` and
@@ -84,6 +91,8 @@ Save them in one more page, `$LEDGER/<KEY>.jira.comments.json`, in the same shap
 The script merges the pages by issue key and joins their comments.
 
 ## 3. The open pull requests of each repository
+
+Only for the repositories with a valid config; the script reads no other.
 
 ```bash
 gh pr list --repo <owner>/<name> --state open --limit 200 --json number,title,url,headRefName,isDraft,createdAt,author,reviews > "$LEDGER/<name>.prs.json"
