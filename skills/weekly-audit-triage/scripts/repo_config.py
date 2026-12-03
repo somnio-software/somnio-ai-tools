@@ -28,6 +28,10 @@ OPTIONAL = {
     "slack_channel": str,
     "audits": list,
     "dora": dict,
+    "ai_tools_ref": str,
+    "tools": dict,
+    "services": list,
+    "scheduled_scans": list,
 }
 IGNORED = {"_comment"}
 VERIFY_KEYS = {"name", "run", "when"}
@@ -39,6 +43,16 @@ AUDIT_KEYS = {"skill", "path", "report_name"}
 DORA_KEYS = {"window_days": int, "prod_branch": str, "type": list, "deploy_source": str,
              "tag_pattern": str, "provider": str}
 DORA_REQUIRED = {"window_days", "prod_branch"}
+# The tools weekly-audit-checks' install_tools.py installs from the CI file that pins them (CLOS-419).
+TOOLS = ("gitleaks", "trivy")
+SERVICE_KEYS = {"name", "run", "env"}
+# `services[].env` holds test settings: a name that changes how programs are found, loaded or parsed by the
+# shell would reach every command of the health audits.
+ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+ENV_RESERVED = {"PATH", "BASH_ENV", "ENV", "IFS", "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND"}
+ENV_RESERVED_PREFIXES = ("LD_", "DYLD_")
+# A file name in .github/workflows/, never a path: the triage reads its scheduled runs (CLOS-417).
+WORKFLOW_FILE = re.compile(r"[A-Za-z0-9._-]+\.ya?ml")
 
 
 def _is(value, typ) -> bool:
@@ -96,6 +110,57 @@ def _dora(dora: dict, errors: list) -> None:
         errors.append(f"unknown field 'dora.{key}'")
 
 
+def _pins(data: dict, errors: list) -> None:
+    """The somnio-ai-tools pin, the CI files that pin each tool and the test services (CLOS-419)."""
+    if _is(data.get("ai_tools_ref"), str) and not re.fullmatch(r"[0-9a-f]{40}", data["ai_tools_ref"]):
+        errors.append("'ai_tools_ref' must be the 40-character lowercase hex SHA of a somnio-ai-tools commit")
+    if _is(data.get("tools"), dict):
+        if not data["tools"]:
+            errors.append("'tools' must list at least one tool, or be left out")
+        for tool, path in data["tools"].items():
+            if tool not in TOOLS:
+                errors.append(f"'tools.{tool}' is not a tool the routine installs ({', '.join(TOOLS)})")
+            elif not isinstance(path, str) or not path.strip():
+                errors.append(f"'tools.{tool}' must be a non-empty string")
+            elif path.startswith("/") or ".." in path.split("/"):
+                errors.append(f"'tools.{tool}' must be a path relative to the repository root, without '..'")
+    if _is(data.get("services"), list):
+        if not data["services"]:
+            errors.append("'services' must list at least one service, or be left out")
+        names = set()
+        for i, service in enumerate(data["services"]):
+            if not isinstance(service, dict):
+                errors.append(f"'services[{i}]' must be an object with 'name' and 'run'")
+                continue
+            for key in ("name", "run"):
+                if not isinstance(service.get(key), str) or not service[key].strip():
+                    errors.append(f"'services[{i}].{key}' must be a non-empty string")
+            if isinstance(service.get("name"), str):
+                if service["name"] in names:
+                    errors.append(f"'services[{i}].name' repeats '{service['name']}'")
+                names.add(service["name"])
+            env = service.get("env", {})
+            if not isinstance(env, dict) or not all(isinstance(value, str) for value in env.values()):
+                errors.append(f"'services[{i}].env' must be an object of strings")
+            for name in sorted(env) if isinstance(env, dict) else []:
+                if not ENV_NAME.fullmatch(name):
+                    errors.append(f"'services[{i}].env.{name}' must be an upper-case name such as DATABASE_URL")
+                elif name in ENV_RESERVED or name.startswith(ENV_RESERVED_PREFIXES):
+                    errors.append(f"'services[{i}].env.{name}' would change how the audits' commands run")
+            for key in sorted(set(service) - SERVICE_KEYS):
+                errors.append(f"unknown field 'services[{i}].{key}'")
+
+
+def _scheduled_scans(scans: list, errors: list) -> None:
+    for i, scan in enumerate(scans):
+        if not isinstance(scan, str) or not WORKFLOW_FILE.fullmatch(scan):
+            errors.append(f"'scheduled_scans[{i}]' must be a workflow file name in .github/workflows/, "
+                          "such as 'vulnerability-scan.yml'")
+        elif scans.index(scan) != i:  # read twice, every failure would be reported twice
+            errors.append(f"'scheduled_scans[{i}]' repeats 'scheduled_scans[{scans.index(scan)}]': "
+                          "list each workflow once")
+
+
 def validate(data) -> tuple[dict, list]:
     """-> (config with defaults applied, errors). The config is meaningful only without errors."""
     if not isinstance(data, dict):
@@ -149,6 +214,9 @@ def validate(data) -> tuple[dict, list]:
         errors.append(f"'dora' is required when '{DORA}' is an audit")
     if "dora" in data and not dora_audit:
         errors.append(f"'dora' is given but '{DORA}' is not an audit")
+    _pins(data, errors)
+    if _is(data.get("scheduled_scans"), list):
+        _scheduled_scans(data["scheduled_scans"], errors)
 
     config = {k: v for k, v in data.items() if k not in IGNORED}
     if _is(data.get("repo"), str):
@@ -156,6 +224,7 @@ def validate(data) -> tuple[dict, list]:
     config.setdefault("apps", ["."])
     config.setdefault("excluded_paths", [])
     config.setdefault("ship_skill", None)
+    config.setdefault("scheduled_scans", [])
     if audits:
         config["audits"] = [
             {"path": ".", "report_name": config.get("report_name"), **audit} if isinstance(audit, dict) else audit
