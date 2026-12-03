@@ -31,6 +31,7 @@ OPTIONAL = {
     "ai_tools_ref": str,
     "tools": dict,
     "services": list,
+    "scheduled_scans": list,
 }
 IGNORED = {"_comment"}
 VERIFY_KEYS = {"name", "run", "when"}
@@ -50,6 +51,8 @@ SERVICE_KEYS = {"name", "run", "env"}
 ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 ENV_RESERVED = {"PATH", "BASH_ENV", "ENV", "IFS", "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND"}
 ENV_RESERVED_PREFIXES = ("LD_", "DYLD_")
+# A file name in .github/workflows/, never a path: the triage reads its scheduled runs (CLOS-417).
+WORKFLOW_FILE = re.compile(r"[A-Za-z0-9._-]+\.ya?ml")
 
 
 def _is(value, typ) -> bool:
@@ -148,6 +151,16 @@ def _pins(data: dict, errors: list) -> None:
                 errors.append(f"unknown field 'services[{i}].{key}'")
 
 
+def _scheduled_scans(scans: list, errors: list) -> None:
+    for i, scan in enumerate(scans):
+        if not isinstance(scan, str) or not WORKFLOW_FILE.fullmatch(scan):
+            errors.append(f"'scheduled_scans[{i}]' must be a workflow file name in .github/workflows/, "
+                          "such as 'vulnerability-scan.yml'")
+        elif scans.index(scan) != i:  # read twice, every failure would be reported twice
+            errors.append(f"'scheduled_scans[{i}]' repeats 'scheduled_scans[{scans.index(scan)}]': "
+                          "list each workflow once")
+
+
 def validate(data) -> tuple[dict, list]:
     """-> (config with defaults applied, errors). The config is meaningful only without errors."""
     if not isinstance(data, dict):
@@ -202,6 +215,8 @@ def validate(data) -> tuple[dict, list]:
     if "dora" in data and not dora_audit:
         errors.append(f"'dora' is given but '{DORA}' is not an audit")
     _pins(data, errors)
+    if _is(data.get("scheduled_scans"), list):
+        _scheduled_scans(data["scheduled_scans"], errors)
 
     config = {k: v for k, v in data.items() if k not in IGNORED}
     if _is(data.get("repo"), str):
@@ -209,6 +224,7 @@ def validate(data) -> tuple[dict, list]:
     config.setdefault("apps", ["."])
     config.setdefault("excluded_paths", [])
     config.setdefault("ship_skill", None)
+    config.setdefault("scheduled_scans", [])
     if audits:
         config["audits"] = [
             {"path": ".", "report_name": config.get("report_name"), **audit} if isinstance(audit, dict) else audit

@@ -50,11 +50,12 @@ one error per line: the repository is not processed, and the errors go into the 
 | `ai_tools_ref` | no | 40-hex SHA | The somnio-ai-tools commit the routines load their skills from: the Weekly checks routine and the routine that runs the fixer. A commit of `main`, lowercase and in full. Moving it is a pull request in this repository, after reading somnio-ai-tools' CHANGELOG between the two commits. Without it the routines load `main`, and their Slack messages say "unpinned". A commit that cannot be fetched stops the run; it never falls back to `main`. |
 | `tools` | no | object | The scan tools the Weekly checks routine installs at the version CI uses, each mapped to the repository file that pins it: `{"gitleaks": ".github/workflows/ci.yml", "trivy": ".github/actions/setup-trivy/action.yml"}`. Keys: `gitleaks` and `trivy`. Paths are relative to the repository root, without `..`. The file sets exactly one `<TOOL>_VERSION:` and one `<TOOL>_SHA256:` value (`weekly-audit-checks/scripts/install_tools.py`), and is read on the default branch, like this config. A listed tool runs only as that binary. |
 | `services` | no | list | Services the health audits' tests need, which the Weekly checks routine starts before them: `{"name", "run", "env"}`. `name` is unique; `run` is a command run from the repository root, for at most 10 minutes, that starts the service in the background and returns; `env` (an object of strings, optional) is exported to the health audits and holds local test settings, never a secret. Its names are upper-case (`[A-Z_][A-Z0-9_]*`) and never `PATH`, `LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`, `IFS`, `SHELLOPTS`, `BASHOPTS`, `PS4` or `PROMPT_COMMAND`, which would change how every command of the audits runs. At least one. It is the only command of the config the Weekly checks routine runs. |
+| `scheduled_scans` | no | list of file names | Workflows in `.github/workflows/` whose scheduled runs on `base_branch` the triage reads as findings (`scripts/scheduled_scans.py`), e.g. `["vulnerability-scan.yml"]`. A file name only (`^[A-Za-z0-9._-]+\.ya?ml$`), never a path, each listed once. Default `[]`: the triage reads no scheduled run. |
 | `_comment` | no | string | Free text for people; ignored. |
 
 Any other field is an error, so a misspelt field is caught instead of silently ignored. A config without
 `audits`, `slack_channel`, `dora`, `ai_tools_ref`, `tools` and `services` prints exactly as before they
-existed; none of these fields gets a default.
+existed, plus `"scheduled_scans": []`; no other of these fields gets a default.
 
 ## Report checks
 
@@ -130,6 +131,7 @@ reads is one line there.
     {"name": "dependency-audit", "run": "pnpm check:audit", "when": "dependencies"}
   ],
   "ship_skill": "ship-flow",
+  "scheduled_scans": ["vulnerability-scan.yml"],
   "slack_channel": "C0C2GVB9RKR",
   "audits": [
     {"skill": "security-audit"},
