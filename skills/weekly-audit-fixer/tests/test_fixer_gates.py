@@ -464,6 +464,18 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
         self.assert_says("title='", says=False)
         self.assert_says("names this repository, `<owner/name>`")
 
+    def test_a_branch_without_a_pull_request_is_skipped(self):
+        self.assert_says('none, but a branch naming its key (`git ls-remote --heads origin "<KEY>-n-*"`) '
+                         '→ skip the ticket')
+
+    def test_automatic_mode_keeps_only_tickets_whose_where_line_names_the_repository(self):
+        # The fixer matches the triage's Where line: the two texts must name the repository the same way.
+        self.assert_says("**Where** line of its description (the triage writes it) names this repository, "
+                         "`<owner/name>`")
+        with open(TRIAGE_SKILL, encoding="utf-8") as fh:
+            triage = fh.read()
+        self.assertIn("the repository written as `owner/name`, exactly the config's", triage)
+
 
 if __name__ == "__main__":
     unittest.main()

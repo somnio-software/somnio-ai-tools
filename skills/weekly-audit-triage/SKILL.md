@@ -63,8 +63,8 @@ The fingerprint must come out the same every Monday, so fill its inputs the same
   add counts, versions or dates to them: another wording is another fingerprint, and another
   fingerprint is a duplicate ticket.
 
-Each task records the repository, the SHA and date from the report header, and the Drive link of the
-report it came from, so the ticket stands on its own.
+Each task records the repository (as `owner/name`, exactly the config's `repo`), the SHA and date from
+the report header, and the Drive link of the report it came from, so the ticket stands on its own.
 
 ## 1b. Read the scheduled scans
 
@@ -163,7 +163,9 @@ dependency lodash from apps/web`. Bad: `SEC-014 dependency hygiene`.
 Description, in this order, no filler:
 
 1. **Problem**: one or two sentences a new teammate understands.
-2. **Where**: `file:line` (or the package), repository and the SHA the audit ran on.
+2. **Where**: `file:line` (or the package), the repository written as `owner/name`, exactly the config's
+   `repo` value (the fixer's automatic mode takes only tickets whose Where line names it), and the SHA
+   the audit ran on.
 3. **Why it matters**: the concrete risk or cost, taken from the report.
 4. **Suggested fix**: the minimum change, and the estimated size (lines, apps).
 5. **Source**: audit type, rule, severity, Drive link of the report, run date.
