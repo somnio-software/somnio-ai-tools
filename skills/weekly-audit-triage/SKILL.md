@@ -13,7 +13,8 @@ description: >
 # Weekly audit triage
 
 It applies to **every repository that has a `.claude/weekly-audit.json`**: the same duplicate checks,
-the same task format and the same approval rule, each in the Jira project its config names. The routine
+the same task format and the same approval rule (a person's `audit-approved`, or the config's
+`auto_approve`: see section 4), each in the Jira project its config names. The routine
 prompt names the repositories to triage; run by hand, it is the repository in the current directory.
 
 Input: the `.md` reports of the run, read from each repository's Drive folder (the one the metrics
@@ -62,8 +63,8 @@ The fingerprint must come out the same every Monday, so fill its inputs the same
   add counts, versions or dates to them: another wording is another fingerprint, and another
   fingerprint is a duplicate ticket.
 
-Each task records the repository, the SHA and date from the report header, and the Drive link of the
-report it came from, so the ticket stands on its own.
+Each task records the repository (as `owner/name`, exactly the config's `repo`), the SHA and date from
+the report header, and the Drive link of the report it came from, so the ticket stands on its own.
 
 ## 1b. Read the scheduled scans
 
@@ -162,7 +163,9 @@ dependency lodash from apps/web`. Bad: `SEC-014 dependency hygiene`.
 Description, in this order, no filler:
 
 1. **Problem**: one or two sentences a new teammate understands.
-2. **Where**: `file:line` (or the package), repository and the SHA the audit ran on.
+2. **Where**: `file:line` (or the package), the repository written as `owner/name`, exactly the config's
+   `repo` value (the fixer's automatic mode takes only tickets whose Where line names it), and the SHA
+   the audit ran on.
 3. **Why it matters**: the concrete risk or cost, taken from the report.
 4. **Suggested fix**: the minimum change, and the estimated size (lines, apps).
 5. **Source**: audit type, rule, severity, Drive link of the report, run date.
@@ -173,7 +176,10 @@ one checklist line per finding in the same words as the child titles. Write in t
 language and never paste a whole report.
 
 **Never add `audit-approved`.** That label is a person's decision (see `weekly-audit-fixer`): the triage
-creates tickets, a person approves which ones an agent may implement.
+creates tickets, a person approves which ones an agent may implement. Where a repository's config sets
+`auto_approve`, the fixer takes its `audit-auto-fixable` children still in To Do in the same run, so the
+gate of section 5 is the only one before code is written: doubt still means `audit-needs-human`. The triage never adds
+`audit-approved` or `audit-auto-approved`.
 
 ## 5. Complexity gate
 

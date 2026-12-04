@@ -439,6 +439,43 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
         self.assert_says("code-reviewer")
         self.assert_says("PASS_WITH_NOTES")
 
+    # CLOS-468: auto_approve, the any-state pull request check, the day's count and REST commands.
+    def test_automatic_mode_takes_to_do_triage_tickets_under_its_own_label(self):  # AC-1, AC-3
+        self.assert_says('labels = "weekly-audit" AND labels = "audit-auto-fixable" AND statusCategory = 2')
+        self.assert_says("audit-auto-approved")
+        self.assert_says("never adds `audit-approved`")
+
+    def test_a_pr_closed_without_merging_is_never_reopened(self):  # AC-4
+        self.assert_says('"repos/<owner/name>/pulls?state=all&per_page=100"')
+        self.assert_says('select(.head.ref | test("^(fix|chore)/<KEY>-")) | {number, state, merged_at, created_at, '
+                         'branch: .head.ref, author: .user.login}')
+        self.assert_says("skip the ticket, with no label and no comment")
+        self.assert_says("was closed without merging\", and never open another")
+        self.assert_says("a list that looks cut off is a failed read")
+
+    def test_the_cap_counts_the_days_prs_and_github_calls_are_rest(self):
+        self.assert_says("**at most 5 − n**")
+        self.assert_says("gh api user --jq .login")
+        self.assert_says("gh api -X POST repos/<owner/name>/pulls")
+        self.assert_says("gh pr list", says=False)
+
+    def test_ticket_text_never_reaches_a_command_and_another_repos_tickets_are_left(self):
+        self.assert_says('-f title="$(git -C "$TMPDIR/fix-<KEY>-n" log -1 --format=%s <sha>)"')
+        self.assert_says("title='", says=False)
+        self.assert_says("names this repository, `<owner/name>`")
+
+    def test_a_branch_without_a_pull_request_is_skipped(self):
+        self.assert_says('none, but a branch naming its key (`git ls-remote --heads origin "<KEY>-n-*"`) '
+                         '→ skip the ticket')
+
+    def test_automatic_mode_keeps_only_tickets_whose_where_line_names_the_repository(self):
+        # The fixer matches the triage's Where line: the two texts must name the repository the same way.
+        self.assert_says("**Where** line of its description (the triage writes it) names this repository, "
+                         "`<owner/name>`")
+        with open(TRIAGE_SKILL, encoding="utf-8") as fh:
+            triage = fh.read()
+        self.assertIn("the repository written as `owner/name`, exactly the config's", triage)
+
 
 if __name__ == "__main__":
     unittest.main()
