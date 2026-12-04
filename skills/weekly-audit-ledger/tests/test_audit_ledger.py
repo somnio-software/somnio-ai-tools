@@ -91,7 +91,10 @@ class TestWaiting(Folder):
         )
 
     def test_a_ticket_the_fixer_took_under_auto_approve_is_not_waiting(self):  # CLOS-468
-        self.setup_repo([issue("WID-1", "audit-auto-fixable", "audit-auto-approved"), issue("WID-2", "audit-auto-fixable")])
+        self.setup_repo([
+            issue("WID-1", "audit-auto-fixable", "audit-auto-approved"),
+            issue("WID-2", "audit-auto-fixable"),
+        ])
         self.assertEqual(self.line("- Waiting"), '- Waiting for audit-approved (1): WID-2 "Fix WID-2" 18d')
 
 

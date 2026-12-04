@@ -81,8 +81,11 @@ labelling it does).
     AND labels != "audit-needs-human" AND labels != "wont-do"
   ```
 
-  Add the label `audit-auto-approved` to each ticket taken (below) before its work starts, even one a
-  person also labelled `audit-approved`. A ticket whose label cannot be added is not taken.
+  Two repositories may share a Jira project, and only this one opted in: keep a ticket only when the
+  **Where** line of its description (the triage writes it) names this repository, `<owner/name>`. Leave
+  the others untouched and list them under "could not see". Add the label `audit-auto-approved` to each
+  ticket taken (below) before its work starts, even one a person also labelled `audit-approved`. A
+  ticket whose label cannot be added is not taken.
 
 In both modes the skill never adds `audit-approved`: that label stays a person's, and the triage never
 adds it either.
@@ -197,12 +200,13 @@ At most two reviews per ticket.
 3. Open a PR to the base branch, ready for review, with the body the `ship_skill` asks for (or the
    repository's PR template), naming the audit run and the finding. The body also carries the script's
    output in a code block, each review's verdict, and the reviewer's notes (its MINOR findings). Write
-   the body to a file and open it through REST, not `gh pr create` (GraphQL, see step 1), with the
-   commit's subject as the title:
+   the body to a file and open it through REST, not `gh pr create` (GraphQL, see step 1). The title is
+   the pushed commit's subject, read by `git` rather than typed into the command, because it comes from
+   ticket text:
 
    ```bash
-   gh api -X POST repos/<owner/name>/pulls -f title='<commit subject>' -f head=<branch> \
-     -f base=<base_branch> -F body=@"$TMPDIR/pr-<KEY>-n.md" --jq .html_url
+   gh api -X POST repos/<owner/name>/pulls -f title="$(git -C "$TMPDIR/fix-<KEY>-n" log -1 --format=%s <sha>)" \
+     -f head=<branch> -f base=<base_branch> -F body=@"$TMPDIR/pr-<KEY>-n.md" --jq .html_url
    ```
 
    A create that fails (for example a 422 because the branch already has a pull request) is not

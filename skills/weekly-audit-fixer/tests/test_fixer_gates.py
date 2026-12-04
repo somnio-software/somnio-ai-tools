@@ -459,6 +459,11 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
         self.assert_says("gh api -X POST repos/<owner/name>/pulls")
         self.assert_says("gh pr list", says=False)
 
+    def test_ticket_text_never_reaches_a_command_and_another_repos_tickets_are_left(self):
+        self.assert_says('-f title="$(git -C "$TMPDIR/fix-<KEY>-n" log -1 --format=%s <sha>)"')
+        self.assert_says("title='", says=False)
+        self.assert_says("names this repository, `<owner/name>`")
+
 
 if __name__ == "__main__":
     unittest.main()
