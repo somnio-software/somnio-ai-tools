@@ -22,7 +22,13 @@ if [ -n "$GIT_COMMON" ]; then
   # segments) for main checkouts, e.g. ../.git from a subdirectory.
   # Resolve to absolute before dirname/basename so ROOT_REPO is correct in both cases.
   case "$GIT_COMMON" in /*) ;; *) GIT_COMMON="$CWD/$GIT_COMMON" ;; esac
-  ROOT_REPO=$(basename "$(cd "$(dirname "$GIT_COMMON")" 2>/dev/null && pwd)")
+  GIT_COMMON=$(cd "$GIT_COMMON" 2>/dev/null && pwd || echo "$GIT_COMMON")
+  # A checkout keeps its git dir in a dot-folder inside the repo (.git, .bare).
+  # A bare repo (myrepo.git) or a submodule (.git/modules/<name>) is the repo itself.
+  case "$(basename "$GIT_COMMON")" in
+    .*) ROOT_REPO=$(basename "$(dirname "$GIT_COMMON")") ;;
+    *) ROOT_REPO=$(basename "$GIT_COMMON" .git) ;;
+  esac
   WORKTREE=$(basename "$(cd "$CWD" && git rev-parse --show-toplevel 2>/dev/null || echo "$CWD")")
   if [ "$ROOT_REPO" = "$WORKTREE" ]; then
     PROJ="$ROOT_REPO"

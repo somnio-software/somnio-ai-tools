@@ -85,7 +85,13 @@ if [ -n "$GIT_COMMON" ]; then
   # segments) for main checkouts, e.g. ../.git from a subdirectory.
   # Resolve to absolute before dirname/basename so ROOT_REPO is correct in both cases.
   case "$GIT_COMMON" in /*) ;; *) GIT_COMMON="$CWD/$GIT_COMMON" ;; esac
-  ROOT_REPO=$(basename "$(cd "$(dirname "$GIT_COMMON")" 2>/dev/null && pwd)")
+  GIT_COMMON=$(cd "$GIT_COMMON" 2>/dev/null && pwd || echo "$GIT_COMMON")
+  # A checkout keeps its git dir in a dot-folder inside the repo (.git, .bare).
+  # A bare repo (myrepo.git) or a submodule (.git/modules/<name>) is the repo itself.
+  case "$(basename "$GIT_COMMON")" in
+    .*) ROOT_REPO=$(basename "$(dirname "$GIT_COMMON")") ;;
+    *) ROOT_REPO=$(basename "$GIT_COMMON" .git) ;;
+  esac
   WORKTREE=$(basename "$(cd "$CWD" && git rev-parse --show-toplevel 2>/dev/null || echo "$CWD")")
   if [ "$ROOT_REPO" = "$WORKTREE" ]; then
     PROJ="$ROOT_REPO"
@@ -215,6 +221,8 @@ The `project-name` field depends on whether you are in a main checkout or a git 
 |---------|----------------|
 | Main checkout | `## 09:15 - somnio-ai-tools (main)` |
 | Git worktree | `## 14:10 - mini-meta-repo/refactor-flutter_http (feat/my-branch)` |
+| Worktree of a bare repo (`mini-meta-repo.git`) | `## 15:30 - mini-meta-repo/main (main)` |
+| Submodule | `## 16:45 - flutter_http (main)` — the submodule's own repo |
 
 For worktrees the format is `root-repo/worktree-directory`. The `clockify-tracker` skill splits on `/` to extract the root repo name, so any number of worktrees from the same repo map to the same Clockify project automatically.
 
