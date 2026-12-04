@@ -55,7 +55,11 @@ BRANCH=$(cd "$CWD" && git rev-parse --abbrev-ref HEAD 2>/dev/null || echo 'no-gi
 GIT_COMMON=$(cd "$CWD" && git rev-parse --git-common-dir 2>/dev/null || echo "")
 if [ -n "$GIT_COMMON" ]; then
   case "$GIT_COMMON" in /*) ;; *) GIT_COMMON="$CWD/$GIT_COMMON" ;; esac
-  ROOT_REPO=$(basename "$(cd "$(dirname "$GIT_COMMON")" 2>/dev/null && pwd)")
+  GIT_COMMON=$(cd "$GIT_COMMON" 2>/dev/null && pwd || echo "$GIT_COMMON")
+  case "$(basename "$GIT_COMMON")" in
+    .*) ROOT_REPO=$(basename "$(dirname "$GIT_COMMON")") ;;
+    *) ROOT_REPO=$(basename "$GIT_COMMON" .git) ;;
+  esac
   WORKTREE=$(basename "$(cd "$CWD" && git rev-parse --show-toplevel 2>/dev/null || echo "$CWD")")
   if [ "$ROOT_REPO" = "$WORKTREE" ]; then
     PROJ="$ROOT_REPO"
