@@ -13,7 +13,8 @@ description: >
 # Weekly audit triage
 
 It applies to **every repository that has a `.claude/weekly-audit.json`**: the same duplicate checks,
-the same task format and the same approval rule, each in the Jira project its config names. The routine
+the same task format and the same approval rule (a person's `audit-approved`, or the config's
+`auto_approve`: see section 4), each in the Jira project its config names. The routine
 prompt names the repositories to triage; run by hand, it is the repository in the current directory.
 
 Input: the `.md` reports of the run, read from each repository's Drive folder (the one the metrics
@@ -173,7 +174,10 @@ one checklist line per finding in the same words as the child titles. Write in t
 language and never paste a whole report.
 
 **Never add `audit-approved`.** That label is a person's decision (see `weekly-audit-fixer`): the triage
-creates tickets, a person approves which ones an agent may implement.
+creates tickets, a person approves which ones an agent may implement. Where a repository's config sets
+`auto_approve`, the fixer takes its `audit-auto-fixable` children still in To Do in the same run, so the
+gate of section 5 is the only one before code is written: doubt still means `audit-needs-human`. The triage never adds
+`audit-approved` or `audit-auto-approved`.
 
 ## 5. Complexity gate
 

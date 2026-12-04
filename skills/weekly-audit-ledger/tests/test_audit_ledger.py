@@ -90,6 +90,10 @@ class TestWaiting(Folder):
             '- Waiting for audit-approved (2): WID-1 "Fix WID-1" 18d; WID-3 "Fix WID-3" 7d',
         )
 
+    def test_a_ticket_the_fixer_took_under_auto_approve_is_not_waiting(self):  # CLOS-468
+        self.setup_repo([issue("WID-1", "audit-auto-fixable", "audit-auto-approved"), issue("WID-2", "audit-auto-fixable")])
+        self.assertEqual(self.line("- Waiting"), '- Waiting for audit-approved (1): WID-2 "Fix WID-2" 18d')
+
 
 class TestUnreviewed(Folder):
     def run_prs(self, *prs):
@@ -105,6 +109,14 @@ class TestUnreviewed(Folder):
             self.run_prs(pr(10, "fix/WID-1-n-remove-lodash", created="2026-11-24T11:00:00Z")),
             f"- Fixer PRs without review for more than 3 days (1): #10 https://github.com/{REPO}/pull/10 (WID-1) 3d",
         )
+
+    def test_a_pr_for_an_auto_approved_ticket_counts_after_72_hours(self):  # CLOS-468 AC-6
+        # WID-2 waits, so the block prints its lists instead of "Nothing pending."
+        tickets = [issue("WID-4", "audit-auto-fixable", "audit-auto-approved"), issue("WID-2", "audit-auto-fixable")]
+        self.setup_repo(tickets, [pr(12, "fix/WID-4-n-x", created="2026-11-24T08:59:00-0200")])  # 73 h
+        self.assertIn("(1): #12 ", self.line("- Fixer PRs"))
+        self.setup_repo(tickets, [pr(12, "fix/WID-4-n-x", created="2026-11-24T13:00:00Z")])  # 71 h
+        self.assertIn("(0)", self.line("- Fixer PRs"))
 
     def test_chore_branch_counts(self):
         self.assertIn("(1)", self.run_prs(pr(11, "chore/WID-1-n-format")))

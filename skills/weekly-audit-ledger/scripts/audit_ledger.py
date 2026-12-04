@@ -159,7 +159,7 @@ def waiting(issues, now):
     found = [
         i for i in issues.values()
         if is_open(i) and "audit-auto-fixable" in labels(i)
-        and not labels(i) & {"audit-approved", "audit-needs-human", "wont-do"}
+        and not labels(i) & {"audit-approved", "audit-auto-approved", "audit-needs-human", "wont-do"}
     ]
     latest = datetime.max.replace(tzinfo=timezone.utc)
     found.sort(key=lambda i: (parse_time(i.get("created")) or latest, i["key"]))
@@ -167,7 +167,8 @@ def waiting(issues, now):
 
 
 def unreviewed(issues, prs, now):
-    approved = {k for k, i in issues.items() if is_open(i) and "audit-approved" in labels(i)}
+    # A person's audit-approved, or the fixer's audit-auto-approved where the config sets auto_approve.
+    approved = {k for k, i in issues.items() if is_open(i) and labels(i) & {"audit-approved", "audit-auto-approved"}}
     found = []
     for pr in prs:
         if not isinstance(pr, dict) or pr.get("isDraft") is not False:
