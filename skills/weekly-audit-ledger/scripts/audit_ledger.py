@@ -26,6 +26,8 @@ FIXER_BRANCH = re.compile(r"(?:fix|chore)/([A-Z][A-Z0-9]+-\d+)-.")
 # The triage's run label and its comment on an open ticket whose finding it sees again.
 RUN_LABEL = re.compile(r"weekly-audit-run-(\d{4}-\d{2}-\d{2})$")
 STILL_PRESENT = re.compile(r"Still present in the (\d{4}-\d{2}-\d{2}) run")
+# A person's audit-approved, or the fixer's audit-auto-approved where the config sets auto_approve (CLOS-468).
+APPROVED = {"audit-approved", "audit-auto-approved"}
 REVIEW_WAIT = timedelta(hours=72)
 MISSED_RUNS = 2
 MAX_TEXT = 80
@@ -159,7 +161,7 @@ def waiting(issues, now):
     found = [
         i for i in issues.values()
         if is_open(i) and "audit-auto-fixable" in labels(i)
-        and not labels(i) & {"audit-approved", "audit-needs-human", "wont-do"}
+        and not labels(i) & (APPROVED | {"audit-needs-human", "wont-do"})
     ]
     latest = datetime.max.replace(tzinfo=timezone.utc)
     found.sort(key=lambda i: (parse_time(i.get("created")) or latest, i["key"]))
@@ -167,7 +169,7 @@ def waiting(issues, now):
 
 
 def unreviewed(issues, prs, now):
-    approved = {k for k, i in issues.items() if is_open(i) and "audit-approved" in labels(i)}
+    approved = {k for k, i in issues.items() if is_open(i) and labels(i) & APPROVED}
     found = []
     for pr in prs:
         if not isinstance(pr, dict) or pr.get("isDraft") is not False:

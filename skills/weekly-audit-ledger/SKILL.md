@@ -2,8 +2,9 @@
 name: weekly-audit-ledger
 description: >
   Builds the "Audit pending" section of the TL watch message from the weekly audits, per Jira project
-  and repository: tickets labelled audit-auto-fixable that wait for a person's audit-approved, fixer pull
-  requests nobody has reviewed for more than 3 days, and audit tickets whose finding the last 2 runs did
+  and repository: tickets labelled audit-auto-fixable that wait for a person's audit-approved (or, under
+  auto_approve, for the fixer), fixer pull requests nobody has reviewed for more than 3 days, and audit
+  tickets whose finding the last 2 runs did
   not see. Read-only: Jira through the Atlassian connector, GitHub through gh; it writes nothing anywhere.
   Use when someone says "what is pending in the audits", "audit ledger" or "add the audit pending
   section". Do NOT use it to approve, close or label a ticket, to review a pull request
@@ -125,12 +126,15 @@ A project with nothing pending and nothing it could not see prints `Nothing pend
 always present, so a message without it means the block failed.
 
 - **Waiting for audit-approved**: open, `audit-auto-fixable`, without `audit-approved`,
-  `audit-needs-human` or `wont-do`. Oldest first, with days since creation. It is what
-  `weekly-audit-fixer` would take once a person approves it.
+  `audit-auto-approved`, `audit-needs-human` or `wont-do`. Oldest first, with days since creation. It is
+  what `weekly-audit-fixer` would take once a person approves it. Where the repository's config sets
+  `auto_approve`, the fixer takes the tickets created that day itself and labels them
+  `audit-auto-approved`, so one listed there was left over its cap or created on an earlier day: it
+  waits for a person, whose `audit-approved` makes the next fixer run take it.
 - **Fixer PRs without review**: open, not a draft, its branch `fix/<KEY>-n-…` or `chore/<KEY>-n-…`
-  names an open `audit-approved` ticket of the project, created more than 72 hours ago, and nobody but
-  its author or a bot has reviewed it. A bot is a login ending in `[bot]` or one of the script's `BOTS`;
-  any other login counts as a person.
+  names an open `audit-approved` or `audit-auto-approved` ticket of the project, created more than 72
+  hours ago, and nobody but its author or a bot has reviewed it. A bot is a login ending in `[bot]` or
+  one of the script's `BOTS`; any other login counts as a person.
 - **Not seen in the last 2 runs**: open, with an `audit-fp-` label and without `wont-do`. A ticket was
   last seen on the latest of its `weekly-audit-run-<DATE>` labels, its `Still present in the <DATE>
   run.` comments and its creation date; it is listed once the project's trail records 2 runs after that

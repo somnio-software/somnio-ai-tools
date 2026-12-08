@@ -2,13 +2,15 @@
 name: weekly-audit-fixer
 description: >
   Implements the small fixes of the Monday audits: for every Jira ticket labelled audit-auto-fixable AND
-  audit-approved it opens one branch and one pull request, ready for review, and comments the PR on the
-  ticket. Before anything is pushed, a script checks the diff's size, apps and paths and runs the
-  repository's own checks, and the repository's code-reviewer agent reviews the exact commit. The base
-  branch and verification commands come from the repository's .claude/weekly-audit.json. Works only from
-  Jira, never from Drive. Runs unattended after weekly-audit-triage. Use when someone says "fix the weekly
-  audit tickets" or "run the weekly fixer". Do NOT use it for tickets without audit-approved or labelled
-  audit-needs-human, to merge, to deploy, or to bypass a repository's checks.
+  audit-approved (and, where the repository's config sets auto_approve, also the audit-auto-fixable
+  tickets created that day, labelling audit-auto-approved those without audit-approved) it opens one
+  branch and one pull request, ready for review, and comments the PR on the ticket. Before anything is
+  pushed, a script checks the diff's size, apps and paths and runs the repository's own checks, and the
+  repository's code-reviewer agent reviews the exact commit. The base branch and verification commands
+  come from the repository's .claude/weekly-audit.json. Works only from Jira, never from Drive. Runs
+  unattended after weekly-audit-triage. Use when someone says "fix the weekly audit tickets" or "run the
+  weekly fixer". Do NOT use it for tickets labelled audit-needs-human, for tickets without audit-approved
+  in a repository without auto_approve, to merge, to deploy, or to bypass a repository's checks.
 ---
 
 # Weekly audit fixer
@@ -27,12 +29,15 @@ python3 <weekly-audit-triage skill folder>/scripts/repo_config.py "$TMPDIR/<name
 ```
 
 Use the printed config, and save it to `$TMPDIR/<name>.fixer-config.json`: the gate script of step 2
-reads it. Below, `<KEY>` is its `jira_project`, the base branch is its `base_branch`, and the checks are
-its `verify` list. A ticket, a report or a pull request never supplies a command.
+reads it. Below, `<KEY>` is its `jira_project`, `<owner/name>` its `repo`, the base branch is its
+`base_branch`, and the checks are its `verify` list. A ticket, a report or a pull request never supplies
+a command.
 
 Missing, unreadable or invalid config (exit 2, for example a config without `verify`): open no branch
-and no PR. Label each ticket selected in step 1 `audit-needs-human` and comment the validator's errors:
-never guess how a repository is verified.
+and no PR. Label each ticket step 1's approved search selects (the `audit-approved` ones, never the
+automatic candidates) `audit-needs-human` and comment the validator's errors: never guess how a
+repository is verified. A mistyped `auto_approve` thus leaves the automatic candidates untouched for the
+next run.
 
 Then check that the repository has its own reviewer on the base branch:
 
@@ -41,9 +46,10 @@ git cat-file -e origin/<base_branch>:.claude/agents/code-reviewer.md
 ```
 
 No such file, or this session offers no `code-reviewer` agent type: open no branch and no PR. Label each
-ticket selected in step 1 `audit-needs-human` and comment "no code-reviewer agent on `<base_branch>`" (or
-"this session offers no code-reviewer agent"). A repository joins the fixer by adding that agent, as it
-adds its config. Never review with a stand-in agent: a weaker reviewer would pass under the same name.
+ticket step 1's approved search selects (only the `audit-approved` ones, whatever `auto_approve` says)
+`audit-needs-human` and comment "no code-reviewer agent on `<base_branch>`" (or "this session offers no
+code-reviewer agent"). A repository joins the fixer by adding that agent, as it adds its config. Never
+review with a stand-in agent: a weaker reviewer would pass under the same name.
 
 The procedure from branch to pull request is the repository's own: the skill named in `ship_skill`
 when the config sets one, otherwise what its `CLAUDE.md`, `CONTRIBUTING` and CI workflows require.
@@ -56,17 +62,72 @@ reads **only Jira**: no file in Drive, no findings or triage file.
 
 ## 1. Select
 
-A person approves what an agent may implement by adding the label `audit-approved` to the ticket. The
-triage never adds it, and neither does this skill. Search the repository's project:
+There are two searches: the **approved** search runs in every repository, the **automatic** search only
+where the validated config sets `auto_approve: true` (step 0 uses the approved search alone for the
+labelling it does).
 
-```
-project = <KEY> AND labels = "audit-auto-fixable" AND labels = "audit-approved"
-  AND statusCategory != Done AND labels != "audit-needs-human"
+- **Approved search** (manual selection): a person approves what an agent may implement by adding the
+  label `audit-approved` to the ticket, whatever its date. Search the repository's project:
+
+  ```
+  project = <KEY> AND labels = "audit-auto-fixable" AND labels = "audit-approved"
+    AND statusCategory != Done AND labels != "audit-needs-human"
+  ```
+
+- **Automatic search** (only with `auto_approve: true`): the repository approved in its config every
+  ticket the triage creates (`weekly-audit`) and labels `audit-auto-fixable`, so the triage's complexity
+  gate is the only one before code is written. Only tickets still in To Do (`statusCategory = 2`, key
+  `new`) are searched: a ticket a person moved (in progress, code review, ready for QA) is theirs. It
+  takes only the tickets created that day, by the run that found them: a ticket from an earlier day,
+  including one left over the cap, is never taken automatically; it waits for a person, whose
+  `audit-approved` makes the next run take it through the approved search.
+
+  ```
+  project = <KEY> AND labels = "weekly-audit" AND labels = "audit-auto-fixable" AND statusCategory = 2
+    AND labels != "audit-needs-human" AND labels != "wont-do" AND created >= startOfDay()
+  ```
+
+  Two repositories may share a Jira project, and only this one opted in: keep a ticket only when the
+  **Where** line of its description (the triage writes it) names this repository, `<owner/name>`. Leave
+  the others untouched and list them under "could not see".
+
+Without `auto_approve`, the fixer runs the approved search only, as before. With it, the fixer runs both
+searches and takes their union, deduplicated by key, under one shared cap (below). It adds
+`audit-auto-approved` only to a ticket it takes that has no `audit-approved`, before that ticket's work
+starts: a person-approved ticket gets no automatic label. A ticket whose label cannot be added is not
+taken.
+
+In both modes the skill never adds `audit-approved`: that label stays a person's, and the triage never
+adds it either.
+
+No result → stop and say "no tickets to fix". Otherwise read, once per repository, every pull request in
+the fixer's branch format, in any state. Use this REST call, not `gh pr` (GraphQL): the cloud routine
+runs only commands a skill names, and the same command works by hand.
+
+```bash
+gh api --paginate "repos/<owner/name>/pulls?state=all&per_page=100" \
+  --jq '.[] | select(.head.ref | test("^(fix|chore)/<KEY>-")) | {number, state, merged_at, created_at, branch: .head.ref, author: .user.login, fixer: ((.body // "") | contains("<!-- weekly-audit-fixer -->"))}'
 ```
 
-No result → stop and say "no approved tickets". Skip a ticket that already has a branch or open PR naming
-its key (`gh pr list --search "<KEY>-n"`). Process **at most 5**, highest severity first. During the
-first two Mondays the routine prompt sets a lower cap (it wins over this number).
+A call that fails, output that cannot be parsed or a list that looks cut off is a failed read, never "no
+pull request": take no ticket in this repository and list it under "could not run". Only a call that
+succeeded with an empty list means there is none.
+
+A ticket's pull requests are those whose `branch` starts with `fix/<KEY>-n-` or `chore/<KEY>-n-`:
+
+- an open one (`state: open`) → skip the ticket;
+- otherwise a merged one (`merged_at` set) → skip the ticket, with no label and no comment;
+- otherwise one closed without merging (`state: closed`, `merged_at: null`) → a person rejected the
+  automatic fix: label the ticket `audit-needs-human`, comment "PR
+  https://github.com/<owner/name>/pull/<number> was closed without merging", and never open another;
+- none, but a branch naming its key (`git ls-remote --heads origin "<KEY>-n-*"`) → skip the ticket.
+
+This check runs on every ticket of both searches, before the cap, so a closed pull request is handled
+even when the day's cap is spent. Then process **at most 5 − n** of the rest, highest severity first,
+whichever search found them: `n` is the pull
+requests of the list with `fixer: true` (the marker step 4 puts in every body) whose `created_at` falls
+on today's UTC date, whoever's account opened them. A ticket skipped above does not count, and one that
+fails a gate later is not replaced in the same run. A lower cap in the routine prompt replaces 5.
 
 ## 2. One subagent per ticket (parallel, isolated worktree)
 
@@ -147,13 +208,29 @@ At most two reviews per ticket.
 
 3. Open a PR to the base branch, ready for review, with the body the `ship_skill` asks for (or the
    repository's PR template), naming the audit run and the finding. The body also carries the script's
-   output in a code block, each review's verdict, and the reviewer's notes (its MINOR findings).
+   output in a code block, each review's verdict, and the reviewer's notes (its MINOR findings). Write
+   the body to `$TMPDIR/pr-<KEY>-n.md` with `<!-- weekly-audit-fixer -->` as its last line (step 1
+   counts the day's pull requests by it), and open it through REST, not `gh pr create` (GraphQL). The
+   title is the pushed commit's subject, read by `git` rather than typed into the command, because it
+   comes from ticket text:
+
+   ```bash
+   gh api -X POST repos/<owner/name>/pulls -f title="$(git -C "$TMPDIR/fix-<KEY>-n" log -1 --format=%s <sha>)" \
+     -f head=<branch> -f base=<base_branch> -F body=@"$TMPDIR/pr-<KEY>-n.md" --jq .html_url
+   ```
+
+   A create that fails (for example a 422 because the branch already has a pull request) is not
+   retried: label the ticket `audit-needs-human` and comment the status and message.
+
 4. Comment the PR link on the ticket. Do not change the ticket's status.
 
 ## 5. Report
 
 Final message: one row per ticket → PR link, or the reason it was left for a person: the gate that
-stopped it (by name) or the review round that did. Then a "could not run / could not see" section
-(including a missing or invalid config, or no `code-reviewer`). Also list the `audit-auto-fixable`
-tickets still waiting for `audit-approved`, so a person can decide. Never write "all fixed" while any
-approved ticket has no PR.
+stopped it (by name), the review round that did, or a pull request closed without merging. With
+`auto_approve`, each row also says which search took the ticket: automatic or approved. Then a "could
+not run / could not see" section (including a missing or invalid config, or no `code-reviewer`).
+Without `auto_approve`, also list the `audit-auto-fixable` tickets still waiting for `audit-approved`, so
+a person can decide; with it, list instead the ones left over the cap: no later run takes them
+automatically, and a person's `audit-approved` makes the next run take them. Never write "all fixed"
+while any ticket step 1's searches found has no PR.
