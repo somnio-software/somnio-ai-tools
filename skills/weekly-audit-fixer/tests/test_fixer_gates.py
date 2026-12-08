@@ -446,6 +446,18 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
         self.assert_says("audit-auto-approved")
         self.assert_says("never adds `audit-approved`")
 
+    def test_with_the_flag_a_persons_approval_still_works_for_any_date(self):
+        # The union of the two searches, one shared cap, and the automatic label only where no person approved.
+        self.assert_says("- **Approved search** (manual selection)")
+        self.assert_says("- **Automatic search** (only with `auto_approve: true`)")
+        self.assert_says("searches and takes their union, deduplicated by key, under one shared cap")
+        self.assert_says("This check runs on every ticket of both searches, before the cap")
+        self.assert_says("whichever search found them")
+        self.assert_says("`audit-auto-approved` only to a ticket it takes that has no `audit-approved`")
+        self.assert_says("a person-approved ticket gets no automatic label")
+        self.assert_says("each row also says which search took the ticket: automatic or approved")
+        self.assert_says("even one a person also labelled `audit-approved`", says=False)
+
     def test_a_pr_closed_without_merging_is_never_reopened(self):  # AC-4
         self.assert_says('"repos/<owner/name>/pulls?state=all&per_page=100"')
         self.assert_says('select(.head.ref | test("^(fix|chore)/<KEY>-")) | {number, state, merged_at, created_at, '

@@ -179,8 +179,9 @@ language and never paste a whole report.
 creates tickets, a person approves which ones an agent may implement. Where a repository's config sets
 `auto_approve`, the fixer takes its `audit-auto-fixable` children still in To Do in the same run, so the
 gate of section 5 is the only one before code is written: doubt still means `audit-needs-human`. Only
-that day's children are taken; one left over the fixer's cap waits for a person's `audit-approved`. The triage never adds
-`audit-approved` or `audit-auto-approved`.
+that day's children are taken automatically; one left over the fixer's cap waits for a person, whose
+`audit-approved` makes the next run take it. The triage never adds `audit-approved` or
+`audit-auto-approved`.
 
 ## 5. Complexity gate
 

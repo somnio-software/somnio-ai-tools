@@ -130,7 +130,7 @@ always present, so a message without it means the block failed.
   what `weekly-audit-fixer` would take once a person approves it. Where the repository's config sets
   `auto_approve`, the fixer takes the tickets created that day itself and labels them
   `audit-auto-approved`, so one listed there was left over its cap or created on an earlier day: it
-  waits for a person's `audit-approved`.
+  waits for a person, whose `audit-approved` makes the next fixer run take it.
 - **Fixer PRs without review**: open, not a draft, its branch `fix/<KEY>-n-…` or `chore/<KEY>-n-…`
   names an open `audit-approved` or `audit-auto-approved` ticket of the project, created more than 72
   hours ago, and nobody but its author or a bot has reviewed it. A bot is a login ending in `[bot]` or
