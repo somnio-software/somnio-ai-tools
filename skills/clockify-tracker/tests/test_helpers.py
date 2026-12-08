@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Optional
 
 SKILL_MD = Path(__file__).resolve().parent.parent / "SKILL.md"
 BASH = shutil.which("bash")
@@ -57,7 +58,8 @@ class HelperTestCase(unittest.TestCase):
         self.home.mkdir()
         stubs = tmp / "stubs"
         stubs.mkdir()
-        for tool in ("security", "secret-tool"):
+        self.stubs = stubs
+        for tool in ("security", "secret-tool", "powershell.exe"):
             stub = stubs / tool
             stub.write_text("#!/bin/sh\nexit 1\n")
             stub.chmod(0o755)
@@ -67,7 +69,7 @@ class HelperTestCase(unittest.TestCase):
             "USER": "clockify-test-no-such-user",
         }
 
-    def run_bash(self, script: str, extra_env: dict | None = None):
+    def run_bash(self, script: str, extra_env: Optional[dict] = None):
         env = {**self.env, **(extra_env or {})}
         return subprocess.run(
             [BASH, "-c", script], env=env, capture_output=True, text=True, timeout=120
@@ -75,6 +77,14 @@ class HelperTestCase(unittest.TestCase):
 
 
 class TestClockifyKey(HelperTestCase):
+    def test_every_credential_reader_is_stubbed_first_on_path(self):
+        # Without these, the key tests could read the developer's real credential.
+        for tool in ("security", "secret-tool", "powershell.exe"):
+            with self.subTest(tool):
+                found = shutil.which(tool, path=self.env["PATH"])
+                self.assertEqual(found, str(self.stubs / tool))
+                self.assertTrue(os.access(found, os.X_OK))
+
     def key(self, **env):
         script = _block_with("clockify_key() {") + "\nclockify_key\n"
         return self.run_bash(script, env)
@@ -122,6 +132,10 @@ class TestClockifyUtc(HelperTestCase):
         cases = {
             "end equals start": ("Europe/Madrid", "2025-03-31 09:00-09:00"),
             "unpadded hour": ("Europe/Madrid", "2025-03-31 9:00-09:00"),
+            "unpadded hour in a non-equal range": ("Europe/Madrid", "2025-03-31 9:00-17:00"),
+            "empty zone": ("", "2025-03-31 09:00-10:00"),
+            "zone escaping the tz directory": ("../UTC", "2025-03-31 09:00-10:00"),
+            "impossible date": ("Europe/Madrid", "2025-13-01 09:00-10:00"),
             "valid row then invalid row": (
                 "Europe/Madrid",
                 "2025-03-31 09:00-17:00",
@@ -137,6 +151,7 @@ class TestClockifyUtc(HelperTestCase):
                 result = self.utc(*args)
                 self.assertNotEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, "")
+                self.assertNotIn("Traceback", result.stderr)
 
     def test_end_before_start_rolls_to_next_day(self):
         result = self.utc("Europe/Madrid", "2025-03-31 22:00-02:00")
