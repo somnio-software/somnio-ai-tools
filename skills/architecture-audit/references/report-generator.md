@@ -114,8 +114,8 @@ Maturity Band mapping:
 - One paragraph on what the score means for this codebase at its profile.
 - **Key Figures** from `data/metrics.json`: files, handwritten lines,
   modules, features and their physical share; feature-to-feature edges and
-  per feature; largest cycle over all edges; root share; largest
-  feature against the mean.
+  per feature; largest cycle over all edges, edges into the root left
+  out; root share; largest feature against the mean.
 - Up to the first three actions of the remediation plan, one line each,
   or the plan's one line when it has no action.
 - If `reports/.history/last_architecture_scores.json` exists, add

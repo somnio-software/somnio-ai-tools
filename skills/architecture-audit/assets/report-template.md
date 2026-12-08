@@ -35,7 +35,7 @@ _(with no history file, write "**Previous:** no history file found at reports/.h
 
 **Key Figures:**
 - Handwritten code: [N] files, [N] lines; [N] modules, [N] features ([N] % physical)
-- Feature-to-feature edges: [N] ([N] per feature); largest cycle over all edges: [N] modules
+- Feature-to-feature edges: [N] ([N] per feature); largest cycle over all edges (edges into the root left out): [N] modules
 - Composition root share: [N] %; largest feature: [feature], [N]x the mean feature size (or "not applicable" with one feature)
 
 **First Steps (detail in Section 8):**

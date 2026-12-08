@@ -90,7 +90,7 @@ from dataclasses import dataclass, field
 
 # sha256 of this file, with line endings normalised to \n and the hex below
 # replaced by 64 zeros; main() refuses to run an edited copy.
-SELF_DIGEST = '9fb0c8a39d1a04a9dc9809435400c533847aee9cce0cde1da1c5baccab2c22e3'
+SELF_DIGEST = 'd9d785148eccb645d6861f17bdc5507478a1c0f541c1f875b4790fa1774636d8'
 SELF_DIGEST_LINE = re.compile(r"^SELF_DIGEST = '[0-9a-f]{64}'$", re.MULTILINE)
 
 # --- The standard ------------------------------------------------------------
@@ -1462,7 +1462,9 @@ def coupling_metrics(edges, modmap):
         feature_graph[a].add(b)
     names = set(modmap.modules)
     cycles = strongly_connected(names, allowed)
-    cycles_all = strongly_connected(names, graph)
+    root_names = {m.name for m in modmap.modules.values() if m.role == 'root'}
+    # An edge into the root always closes a cycle, since the root imports what it wires; R5 counts it.
+    cycles_all = strongly_connected(names - root_names, graph)
     permitted = [e for e in edges if e.kind is None]
     checked = [e for e in permitted if e.surface != 'unchecked']
     deep = [e for e in checked if e.surface == 'deep']

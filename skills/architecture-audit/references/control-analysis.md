@@ -120,10 +120,11 @@ Rate each class:
 
 For each enforced or partial class that has existing violations inside
 the modules its check covers (by the `rule` field of the violation kinds
-in step 2, the R4 and R8 sites in step 3), find how the check tolerates
-them. Violations outside the covered modules are a coverage gap, which K2
-already scores; list their count, but they are not held or tolerated by
-the check:
+in step 2; for R2, which has no violation kind, the cycles in
+`cyclesAllEdges` from step 2; the R4 and R8 sites in step 3), find how the
+check tolerates them. Violations outside the covered modules are a
+coverage gap, which K2 already scores; list their count, but they are not
+held or tolerated by the check:
 - a **baseline or allowlist** file the check reads (path, entry count);
 - whether the check fails on growth, and whether it fails on, or
   automatically prunes, entries that no longer occur (a ratchet that can
@@ -137,7 +138,8 @@ the check:
 - ignore comments, disabled rules or suppressions in source (count them
   with `grep`).
 
-For this section a violation is a file-level site, whatever the class.
+For this section a violation is a file-level site, whatever the class,
+except R2, where it is one cycle in `cyclesAllEdges`.
 When no enforced or partial class has existing violations inside its
 covered modules, write "none to hold": K3 is then not applicable.
 

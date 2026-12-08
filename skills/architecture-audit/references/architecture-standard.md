@@ -185,11 +185,13 @@ a shared module; how one feature reaches another goes through a contract
 are not feature edges.
 
 **R2. The module graph is acyclic.** No cycle may exist among the modules,
-counting every edge, the forbidden ones included. A forbidden edge is a
-violation of R1, R3, R5 or R7; a cycle through it is also a violation of
-R2. R2 applies once there are three modules: below that, a cycle between
-the root and a feature is R5's alone. Within a module, cycles between files
-are the module's own business.
+counting every edge, the forbidden ones included, except edges into the
+composition root. The root imports every module it wires, so any edge into
+it closes a cycle; such an edge is R5's alone, and cycles through the root
+are judged only under R5. A forbidden edge between other modules is a
+violation of R1, R3 or R7; a cycle through it is also a violation of R2.
+R2 applies once there are three modules. Within a module, cycles between
+files are the module's own business.
 
 **R3. Navigation goes through contracts.** A feature that opens another
 feature's screen MUST address it through a contract: a route key, typed
@@ -360,7 +362,7 @@ is missing is **not measured**, which is never read as Healthy.
 | ID | Metric | Healthy | Watch | Risk | Applies when |
 |---|---|---|---|---|---|
 | M1 | Feature-to-feature module edges per feature | 0 | ≤ 1 | > 1 | ≥ 2 features |
-| M2 | Modules in the largest cycle over all edges | 0 | 2–3 | ≥ 4 | ≥ 3 modules |
+| M2 | Modules in the largest cycle over all edges, edges into the root left out | 0 | 2–3 | ≥ 4 | ≥ 3 modules |
 | M3 | Deep edges as a share of checked allowed cross-module edges | 0 % | ≤ 5 % | > 5 % | not Compact; not measured when more than half of allowed cross-module edges go into modules without a declared surface |
 | M4 | Mean features touched per change | ≤ 1.2 | ≤ 1.5 | > 1.5 | ≥ 4 features, ≥ 50 qualifying changes, full history |
 | M5 | Changes touching three or more features | ≤ 5 % | ≤ 10 % | > 10 % | as M4 |
@@ -447,9 +449,11 @@ break cycles. A stage the profile does not call for is skipped.
    longer sits in a cycle; earlier, the split only moves the cycle.
 
 An action that fits several stages belongs to the earliest of them: a
-dependency on the root that closes a cycle is stage 2 work, not stage 3 or
-5. Work no stage names goes with the nearest one: AP2, R6 and R8 with stage
-4, and oversized files (M8) with stage 7.
+forbidden edge between other modules that closes a cycle (an R7 edge
+pointing up, say) is stage 2 work, not stage 3. An edge into the root never
+closes a cycle under R2, so every dependency on the root stays stage 3
+work. Work no stage names goes with the nearest one: AP2 with stage 5, R6
+and R8 with stage 4, and oversized files (M8) with stage 7.
 
 ## 10. Stack notes
 
