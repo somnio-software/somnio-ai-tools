@@ -2,8 +2,8 @@
 name: weekly-audit-fixer
 description: >
   Implements the small fixes of the Monday audits: for every Jira ticket labelled audit-auto-fixable AND
-  audit-approved (or, where the repository's config sets auto_approve, every audit-auto-fixable ticket
-  still in To Do, which it labels audit-auto-approved) it opens one branch and one pull request, ready for
+  audit-approved (or, where the repository's config sets auto_approve, the audit-auto-fixable tickets
+  created that day, which it labels audit-auto-approved) it opens one branch and one pull request, ready for
   review, and comments the PR on the ticket. Before anything is pushed, a script checks the diff's size,
   apps and paths and runs the repository's own checks, and the repository's code-reviewer agent reviews
   the exact commit. The base branch and verification commands come from the repository's
@@ -47,7 +47,8 @@ git cat-file -e origin/<base_branch>:.claude/agents/code-reviewer.md
 No such file, or this session offers no `code-reviewer` agent type: open no branch and no PR. Label each
 ticket step 1's first mode selects (again only the `audit-approved` ones, whatever `auto_approve` says)
 `audit-needs-human` and comment "no code-reviewer agent on `<base_branch>`" (or "this session offers no
-code-reviewer agent"). A repository joins the fixer by adding that agent, as it adds its config. Never review with a stand-in agent: a weaker reviewer would pass under the same name.
+code-reviewer agent"). A repository joins the fixer by adding that agent, as it adds its config. Never
+review with a stand-in agent: a weaker reviewer would pass under the same name.
 
 The procedure from branch to pull request is the repository's own: the skill named in `ship_skill`
 when the config sets one, otherwise what its `CLAUDE.md`, `CONTRIBUTING` and CI workflows require.
@@ -74,11 +75,14 @@ labelling it does).
 - **With `auto_approve: true`**: the repository approved in its config every ticket the triage creates
   (`weekly-audit`) and labels `audit-auto-fixable`, so the triage's complexity gate is the only one
   before code is written. Only tickets still in To Do (`statusCategory = 2`, key `new`) are searched: a
-  ticket a person moved (in progress, code review, ready for QA) is theirs.
+  ticket a person moved (in progress, code review, ready for QA) is theirs. Automatic mode takes only the
+  tickets created that day, by the run that found them: a ticket from an earlier day, including one left
+  over the cap, is never taken automatically and stays for a person's `audit-approved` (manual mode is
+  unchanged and has no date clause).
 
   ```
   project = <KEY> AND labels = "weekly-audit" AND labels = "audit-auto-fixable" AND statusCategory = 2
-    AND labels != "audit-needs-human" AND labels != "wont-do"
+    AND labels != "audit-needs-human" AND labels != "wont-do" AND created >= startOfDay()
   ```
 
   Two repositories may share a Jira project, and only this one opted in: keep a ticket only when the
@@ -90,14 +94,13 @@ labelling it does).
 In both modes the skill never adds `audit-approved`: that label stays a person's, and the triage never
 adds it either.
 
-No result → stop and say "no tickets to fix". Otherwise read, once per repository, the account the run
-uses and every pull request in the fixer's branch format, in any state. Use these REST calls, not `gh
-pr` (GraphQL): the cloud routine runs only commands a skill names, and the same commands work by hand.
+No result → stop and say "no tickets to fix". Otherwise read, once per repository, every pull request in
+the fixer's branch format, in any state. Use this REST call, not `gh pr` (GraphQL): the cloud routine
+runs only commands a skill names, and the same command works by hand.
 
 ```bash
-gh api user --jq .login
 gh api --paginate "repos/<owner/name>/pulls?state=all&per_page=100" \
-  --jq '.[] | select(.head.ref | test("^(fix|chore)/<KEY>-")) | {number, state, merged_at, created_at, branch: .head.ref, author: .user.login}'
+  --jq '.[] | select(.head.ref | test("^(fix|chore)/<KEY>-")) | {number, state, merged_at, created_at, branch: .head.ref, author: .user.login, fixer: ((.body // "") | contains("<!-- weekly-audit-fixer -->"))}'
 ```
 
 A call that fails, output that cannot be parsed or a list that looks cut off is a failed read, never "no
@@ -115,10 +118,9 @@ A ticket's pull requests are those whose `branch` starts with `fix/<KEY>-n-` or 
 
 This check runs on every ticket found, before the cap, so a closed pull request is handled even when the
 day's cap is spent. Then process **at most 5 − n** of the rest, highest severity first: `n` is the pull
-requests of the list whose `author` is the account and whose `created_at` falls on today's UTC date (it
-also counts ones the account's owner opened by hand, which errs towards fewer). A ticket skipped above
-does not count, and one that fails a gate later is not replaced in the same run. A lower cap in the
-routine prompt replaces 5.
+requests of the list with `fixer: true` (the marker step 4 puts in every body) whose `created_at` falls
+on today's UTC date, whoever's account opened them. A ticket skipped above does not count, and one that
+fails a gate later is not replaced in the same run. A lower cap in the routine prompt replaces 5.
 
 ## 2. One subagent per ticket (parallel, isolated worktree)
 
@@ -200,9 +202,10 @@ At most two reviews per ticket.
 3. Open a PR to the base branch, ready for review, with the body the `ship_skill` asks for (or the
    repository's PR template), naming the audit run and the finding. The body also carries the script's
    output in a code block, each review's verdict, and the reviewer's notes (its MINOR findings). Write
-   the body to a file and open it through REST, not `gh pr create` (GraphQL, see step 1). The title is
-   the pushed commit's subject, read by `git` rather than typed into the command, because it comes from
-   ticket text:
+   the body to `$TMPDIR/pr-<KEY>-n.md` with `<!-- weekly-audit-fixer -->` as its last line (step 1
+   counts the day's pull requests by it), and open it through REST, not `gh pr create` (GraphQL). The
+   title is the pushed commit's subject, read by `git` rather than typed into the command, because it
+   comes from ticket text:
 
    ```bash
    gh api -X POST repos/<owner/name>/pulls -f title="$(git -C "$TMPDIR/fix-<KEY>-n" log -1 --format=%s <sha>)" \
@@ -220,5 +223,6 @@ Final message: one row per ticket → PR link, or the reason it was left for a p
 stopped it (by name), the review round that did, or a pull request closed without merging. Then a
 "could not run / could not see" section (including a missing or invalid config, or no `code-reviewer`).
 Without `auto_approve`, also list the `audit-auto-fixable` tickets still waiting for `audit-approved`, so
-a person can decide; with it, list instead the tickets it took and the ones left over the cap, which the
-next run takes. Never write "all fixed" while any ticket step 1's search found has no PR.
+a person can decide; with it, list instead the tickets it took and the ones left over the cap, which no
+later run takes: they wait for a person's `audit-approved`. Never write "all fixed" while any ticket step
+1's search found has no PR.

@@ -517,8 +517,8 @@ class SkillRegistry {
       displayName: 'Weekly Audit Fixer',
       description:
           'Opens one ready-for-review pull request per Jira ticket labelled '
-          'audit-auto-fixable and audit-approved (or every audit-auto-fixable '
-          "ticket still in To Do when the repository's config sets "
+          'audit-auto-fixable and audit-approved (or the audit-auto-fixable '
+          "tickets created that day when the repository's config sets "
           'auto_approve), using the base branch and verification commands of '
           "the repository's "
           '.claude/weekly-audit.json. A gate script and the '

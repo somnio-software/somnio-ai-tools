@@ -442,20 +442,25 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
     # CLOS-468: auto_approve, the any-state pull request check, the day's count and REST commands.
     def test_automatic_mode_takes_to_do_triage_tickets_under_its_own_label(self):  # AC-1, AC-3
         self.assert_says('labels = "weekly-audit" AND labels = "audit-auto-fixable" AND statusCategory = 2')
+        self.assert_says('AND labels != "wont-do" AND created >= startOfDay()')  # only the day's tickets
         self.assert_says("audit-auto-approved")
         self.assert_says("never adds `audit-approved`")
 
     def test_a_pr_closed_without_merging_is_never_reopened(self):  # AC-4
         self.assert_says('"repos/<owner/name>/pulls?state=all&per_page=100"')
         self.assert_says('select(.head.ref | test("^(fix|chore)/<KEY>-")) | {number, state, merged_at, created_at, '
-                         'branch: .head.ref, author: .user.login}')
+                         'branch: .head.ref, author: .user.login, '
+                         'fixer: ((.body // "") | contains("<!-- weekly-audit-fixer -->"))}')
         self.assert_says("skip the ticket, with no label and no comment")
         self.assert_says("was closed without merging\", and never open another")
         self.assert_says("a list that looks cut off is a failed read")
 
     def test_the_cap_counts_the_days_prs_and_github_calls_are_rest(self):
         self.assert_says("**at most 5 − n**")
-        self.assert_says("gh api user --jq .login")
+        # n counts the routine's own pull requests by the marker in their body, whoever's account opened them.
+        self.assert_says("with `<!-- weekly-audit-fixer -->` as its last line")
+        self.assert_says("requests of the list with `fixer: true`")
+        self.assert_says("gh api user", says=False)
         self.assert_says("gh api -X POST repos/<owner/name>/pulls")
         self.assert_says("gh pr list", says=False)
 
