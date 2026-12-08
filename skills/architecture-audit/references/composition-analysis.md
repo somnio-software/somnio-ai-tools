@@ -134,8 +134,9 @@ For every `root` row in `data/module_map.tsv`:
   files, count the imports of the root from `data/module_edges.tsv`
   against the recounted site files instead.
 
-**C2 sites** = non-composition files in the root + mixed-directory sites +
-files counted as imported only by the root, each file once + imports of
+**C2 sites** = the union of non-composition files in the root,
+mixed-directory sites and files counted as imported only by the root,
+each file once (a file in two of these sets counts once), + imports of
 the root from outside it. Where the code sits counts here; what a shared,
 global-service, foundation or contract module holds is judged under AP1,
 wherever it sits.
