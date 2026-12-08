@@ -471,7 +471,7 @@ See the [Workflow Guide](workflows.md) for full documentation.
 
 Log time and manage time entries in Clockify directly from your AI assistant using the Clockify REST API. Supports two modes:
 
-> **The work-log hook is optional.** Manual mode works with just a Clockify API key — no hook, no setup beyond that. Log-based mode additionally requires the hook to have generated `~/.work-log/` files.
+> **The work-log hook is optional.** Manual mode works with just a Clockify API key and no hook; see **Requirements per platform** below for the runtime it needs. Log-based mode additionally requires the hook to have generated `~/.work-log/` files.
 
 ### Manual mode
 

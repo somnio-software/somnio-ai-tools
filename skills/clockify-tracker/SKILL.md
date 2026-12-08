@@ -47,8 +47,10 @@ clockify_py() {
 clockify_key() {
   local k=${CLOCKIFY_API_KEY:-}
   if [ -z "$k" ] && [ -n "${CLOCKIFY_API_KEY_FILE:-}" ]; then
-    if [ -r "$CLOCKIFY_API_KEY_FILE" ]; then k=$(tr -d '[:space:]' < "$CLOCKIFY_API_KEY_FILE")
-    else echo "CLOCKIFY_API_KEY_FILE is set but $CLOCKIFY_API_KEY_FILE is missing or unreadable; trying the secret store" >&2
+    if [ -r "$CLOCKIFY_API_KEY_FILE" ]; then
+      k=$(tr -d '[:space:]' < "$CLOCKIFY_API_KEY_FILE")
+      [ -n "$k" ] || echo "CLOCKIFY_API_KEY_FILE names an empty file; trying the secret store" >&2
+    else echo "CLOCKIFY_API_KEY_FILE is set, but the file it names is missing or unreadable; trying the secret store" >&2
     fi
   fi
   if [ -z "$k" ]; then
@@ -199,7 +201,7 @@ A fixed number of hours is not enough: zones with DST change their offset during
 
 **Relative dates.** Resolve "today", "this week" and a missing year in the chosen zone, never the host's clock, which can be a day or a year off near midnight or New Year for a user in another zone (`clockify_py -c 'import sys; from datetime import datetime; from zoneinfo import ZoneInfo; print(datetime.now(ZoneInfo(sys.argv[1])).strftime("%Y-%m-%d"))' "$ZONE"`). A range that crosses New Year ("Dec 30 – Jan 2") rolls the year forward.
 
-**2. Convert** with this helper (needs the `clockify_py` helper; Python 3.9+ standard `zoneinfo`, and `pip install tzdata` on Windows). Each argument is `"YYYY-MM-DD HH:MM-HH:MM"` (start–end) or `"YYYY-MM-DD HH:MM"` (open-ended); the output is one line per argument: `start-UTC end-UTC minutes`. An end before the start falls on the next day (`22:00-02:00`); an end equal to the start (`09:00-09:00`) is an error, so ask the user what they meant. On any error (a bad zone name, a skipped or repeated local time, an empty range, a malformed argument) the whole output is discarded: nothing is printed and the exit status is non-zero, so never build a preview from partial lines.
+**2. Convert** with this helper (needs the `clockify_py` helper; Python 3.9+ standard `zoneinfo`, and `pip install tzdata` on Windows). Each argument is `"YYYY-MM-DD HH:MM-HH:MM"` (start–end) or `"YYYY-MM-DD HH:MM"` (open-ended); the output is one line per argument: `start-UTC end-UTC minutes`. An end before the start falls on the next day (`22:00-02:00`); an end equal to the start (`09:00-09:00`) is an error, so ask the user what they meant; no ranges at all is an error too. On any error (a bad zone name, a skipped or repeated local time, an empty range, a malformed argument) the whole output is discarded: nothing is printed and the exit status is non-zero, so never build a preview from partial lines.
 
 ```bash
 clockify_utc() {
@@ -208,6 +210,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+if len(sys.argv) < 3:
+    sys.exit("usage: clockify_utc ZONE 'YYYY-MM-DD HH:MM[-HH:MM]' ...")
 try:
     zone = ZoneInfo(sys.argv[1])
 except ZoneInfoNotFoundError:
@@ -223,18 +227,21 @@ def to_utc(day, hm):
 
 rows = []
 for arg in sys.argv[2:]:
-    day, span = arg.split()
-    start_hm, _, end_hm = span.partition("-")
-    start = to_utc(day, start_hm)
-    if not end_hm:
-        rows.append(f"{start.strftime(fmt)} - -")
-        continue
-    if end_hm == start_hm:
-        sys.exit(f"{arg!r}: end equals start; ask the user for the intended end time")
-    end = to_utc(day, end_hm)
-    if end < start:
-        next_day = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
-        end = to_utc(next_day, end_hm)
+    try:
+        day, span = arg.split()
+        start_hm, _, end_hm = span.partition("-")
+        start = to_utc(day, start_hm)
+        if not end_hm:
+            rows.append(f"{start.strftime(fmt)} - -")
+            continue
+        end = to_utc(day, end_hm)
+        if end == start:
+            sys.exit(f"{arg!r}: end equals start; ask the user for the intended end time")
+        if end < start:
+            next_day = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+            end = to_utc(next_day, end_hm)
+    except ValueError as e:
+        sys.exit(f"{arg!r}: {e}")
     rows.append(f"{start.strftime(fmt)} {end.strftime(fmt)} {int((end - start).total_seconds() // 60)}")
 print("\n".join(rows))
 PY

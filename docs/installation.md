@@ -98,6 +98,7 @@ Beyond an installed agent, a few skills need their own local runtime to actually
 | Skill | Requires | Notes |
 |-------|----------|-------|
 | DORA Metrics | Python 3, the `requests` package (`pip install requests`), and the [GitHub CLI](https://cli.github.com/) (`gh`) | `gh` is only needed for the `GITHUB_TOKEN` fallback above — a token in the environment works without it. |
+| Clockify Tracker | bash, `curl` and Python 3.9+ (Windows: `pip install tzdata`); `libsecret-tools` on Linux; the `CredentialManager` module in Windows PowerShell 5.1 | See [Clockify Tracker](skills.md#clockify-tracker) for the key sources and per-platform setup. |
 
 ---
 
