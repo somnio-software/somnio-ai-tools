@@ -28,7 +28,7 @@ Use the first source that returns a non-empty value:
 3. The OS secret store, service `clockify`, account = the login user (`$USER`):
    - **macOS** — `security find-generic-password -s clockify -a "$USER" -w`
    - **Linux** — `secret-tool lookup service clockify account "$USER"` (package `libsecret-tools`; needs a running Secret Service such as GNOME Keyring or KWallet)
-   - **Windows** — Credential Manager, read through PowerShell. `cmdkey` can list entries but cannot print a secret, so use the `CredentialManager` module (`Install-Module CredentialManager`, Windows PowerShell 5.1), entry `clockify`: `(Get-StoredCredential -Target clockify).GetNetworkCredential().Password`
+   - **Windows** — Credential Manager, read through PowerShell. `cmdkey` can list entries but cannot print a secret, so use the `CredentialManager` module (`Install-Module CredentialManager`, Windows PowerShell 5.1), entry `clockify`: `(Get-StoredCredential -Target clockify).GetNetworkCredential().Password`. `CredentialManager` is a third-party community module from the PowerShell Gallery, not maintained by Microsoft. `Microsoft.PowerShell.SecretManagement` with `SecretStore` is the Microsoft-maintained alternative a user may prefer, but the skill reads only `CredentialManager` today.
 
 **Requirements.** A bash-compatible shell (macOS, Linux, WSL, or Git Bash on Windows, which Git for Windows provides), `curl` (built into Windows 10+ and Git for Windows), and Python 3.9+ for JSON and time zones (Windows: also `pip install tzdata`, which `zoneinfo` needs there). On Windows the key is read through `powershell.exe` (Windows PowerShell 5.1), so run the `Install-Module` / `New-StoredCredential` commands below in **Windows PowerShell**, not PowerShell 7, or the 5.1 reader will not see the module.
 
@@ -46,7 +46,11 @@ clockify_py() {
 
 clockify_key() {
   local k=${CLOCKIFY_API_KEY:-}
-  [ -z "$k" ] && [ -n "${CLOCKIFY_API_KEY_FILE:-}" ] && k=$(tr -d '[:space:]' < "$CLOCKIFY_API_KEY_FILE" 2>/dev/null)
+  if [ -z "$k" ] && [ -n "${CLOCKIFY_API_KEY_FILE:-}" ]; then
+    if [ -r "$CLOCKIFY_API_KEY_FILE" ]; then k=$(tr -d '[:space:]' < "$CLOCKIFY_API_KEY_FILE")
+    else echo "CLOCKIFY_API_KEY_FILE is set but $CLOCKIFY_API_KEY_FILE is missing or unreadable; trying the secret store" >&2
+    fi
+  fi
   if [ -z "$k" ]; then
     case "$(uname -s)" in
       Darwin) k=$(security find-generic-password -s clockify -a "${USER:-$(id -un)}" -w 2>/dev/null) ;;
@@ -86,6 +90,8 @@ secret-tool store --label='Clockify API key' service clockify account "$USER"
 
 ```powershell
 # Windows PowerShell: type the key as the password in the prompt (the user name is ignored)
+# CredentialManager is a third-party PSGallery module, not maintained by Microsoft. The skill reads only it today;
+# Microsoft.PowerShell.SecretManagement + SecretStore is the Microsoft-maintained alternative, but is not read.
 Install-Module CredentialManager -Scope CurrentUser   # once
 New-StoredCredential -Target clockify -Credentials (Get-Credential -UserName clockify -Message 'Clockify API key') -Persist LocalMachine
 ```
@@ -193,7 +199,7 @@ A fixed number of hours is not enough: zones with DST change their offset during
 
 **Relative dates.** Resolve "today", "this week" and a missing year in the chosen zone, never the host's clock, which can be a day or a year off near midnight or New Year for a user in another zone (`clockify_py -c 'import sys; from datetime import datetime; from zoneinfo import ZoneInfo; print(datetime.now(ZoneInfo(sys.argv[1])).strftime("%Y-%m-%d"))' "$ZONE"`). A range that crosses New Year ("Dec 30 – Jan 2") rolls the year forward.
 
-**2. Convert** with this helper (needs the `clockify_py` helper; Python 3.9+ standard `zoneinfo`, and `pip install tzdata` on Windows). Each argument is `"YYYY-MM-DD HH:MM-HH:MM"` (start–end) or `"YYYY-MM-DD HH:MM"` (open-ended); the output is one line per argument: `start-UTC end-UTC minutes`. If the end is not after the start it falls on the next day. A bad zone name exits with an error.
+**2. Convert** with this helper (needs the `clockify_py` helper; Python 3.9+ standard `zoneinfo`, and `pip install tzdata` on Windows). Each argument is `"YYYY-MM-DD HH:MM-HH:MM"` (start–end) or `"YYYY-MM-DD HH:MM"` (open-ended); the output is one line per argument: `start-UTC end-UTC minutes`. An end before the start falls on the next day (`22:00-02:00`); an end equal to the start (`09:00-09:00`) is an error, so ask the user what they meant. On any error (a bad zone name, a skipped or repeated local time, an empty range, a malformed argument) the whole output is discarded: nothing is printed and the exit status is non-zero, so never build a preview from partial lines.
 
 ```bash
 clockify_utc() {
@@ -215,18 +221,22 @@ def to_utc(day, hm):
         sys.exit(f"{day} {hm} is skipped or repeated by a DST change in {sys.argv[1]}; ask the user which instant they mean")
     return first.astimezone(timezone.utc)
 
+rows = []
 for arg in sys.argv[2:]:
     day, span = arg.split()
     start_hm, _, end_hm = span.partition("-")
     start = to_utc(day, start_hm)
     if not end_hm:
-        print(start.strftime(fmt), "-", "-")
+        rows.append(f"{start.strftime(fmt)} - -")
         continue
+    if end_hm == start_hm:
+        sys.exit(f"{arg!r}: end equals start; ask the user for the intended end time")
     end = to_utc(day, end_hm)
-    if end <= start:
+    if end < start:
         next_day = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
         end = to_utc(next_day, end_hm)
-    print(start.strftime(fmt), end.strftime(fmt), int((end - start).total_seconds() // 60))
+    rows.append(f"{start.strftime(fmt)} {end.strftime(fmt)} {int((end - start).total_seconds() // 60)}")
+print("\n".join(rows))
 PY
 }
 

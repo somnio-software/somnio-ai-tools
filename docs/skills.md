@@ -586,9 +586,12 @@ secret-tool store --label='Clockify API key' service clockify account "$USER"
 
 ```powershell
 # Windows PowerShell
+# CredentialManager is a third-party PSGallery module, not maintained by Microsoft.
 Install-Module CredentialManager -Scope CurrentUser
 New-StoredCredential -Target clockify -Credentials (Get-Credential -UserName clockify -Message 'Clockify API key') -Persist LocalMachine
 ```
+
+`CredentialManager` is a community module from the PowerShell Gallery, not maintained by Microsoft. `Microsoft.PowerShell.SecretManagement` with `SecretStore` is the Microsoft-maintained alternative you may prefer, but the skill reads only `CredentialManager` today.
 
 **Requirements per platform:** macOS, Linux and WSL need bash, `curl` and Python 3.9+. On Windows use Git Bash (included with Git for Windows) with the built-in `curl`, Python 3.9+ plus `pip install tzdata`, and run the `Install-Module` / `New-StoredCredential` commands above in **Windows PowerShell 5.1** (`powershell.exe`), because that is the shell the skill uses to read the key. Linux needs `libsecret-tools` and a running Secret Service (GNOME Keyring or KWallet); on a headless host or container use `CLOCKIFY_API_KEY_FILE`.
 
