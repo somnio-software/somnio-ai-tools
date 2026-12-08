@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:somnio/src/agents/agent_config.dart';
+import 'package:somnio/src/agents/agent_registry.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -467,6 +471,57 @@ void main() {
         installPath: '{home}/.empty',
       );
       expect(agent.modelTiers, isEmpty);
+    });
+  });
+
+  group('AgentConfig.resolvedScopedInstallPath at project scope', () {
+    late String repo;
+    late String nested;
+
+    setUp(() {
+      final tmp = Directory.systemTemp.createTempSync('somnio_git_root_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      // Resolved so the expected paths match however the walk spells them
+      // (macOS keeps the system temp dir behind a /var symlink).
+      repo = tmp.resolveSymbolicLinksSync();
+      nested = p.join(repo, 'a', 'b');
+      Directory(nested).createSync(recursive: true);
+    });
+
+    String project(String id) =>
+        AgentRegistry.findById(id)!.resolvedScopedInstallPath(
+          scope: InstallScope.project,
+          home: '/home/user',
+          projectRoot: nested,
+        );
+
+    for (final (kind, makeGit) in <(String, void Function(String))>[
+      ('directory', (path) => Directory(path).createSync()),
+      ('worktree file', (path) => File(path).writeAsStringSync('gitdir: x')),
+    ]) {
+      test('kimi anchors at the repo root above a subfolder (.git $kind)', () {
+        makeGit(p.join(repo, '.git'));
+        expect(project('kimi'), p.join(repo, '.kimi-code', 'skills'));
+      });
+    }
+
+    test('kimi anchors at the given folder when no ancestor has .git', () {
+      final ancestorWithGit = [
+        for (var dir = repo; dir != p.dirname(dir); dir = p.dirname(dir)) dir,
+      ].where((dir) =>
+          FileSystemEntity.typeSync(p.join(dir, '.git')) !=
+          FileSystemEntityType.notFound);
+      if (ancestorWithGit.isNotEmpty) {
+        markTestSkipped('system temp dir sits inside a git checkout: '
+            '${ancestorWithGit.first}');
+        return;
+      }
+      expect(project('kimi'), p.join(nested, '.kimi-code', 'skills'));
+    });
+
+    test('agents without the flag stay at the given folder inside a repo', () {
+      Directory(p.join(repo, '.git')).createSync();
+      expect(project('claude'), p.join(nested, '.claude', 'skills'));
     });
   });
 }

@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
 import '../utils/real_path.dart';
 import 'token_parsers.dart';
 
@@ -70,6 +74,8 @@ class AgentConfig {
     this.configHomeVariable,
     this.cleansDefaultConfigHome = true,
     this.hasPreManifestSkillDirs = false,
+    this.installsOnlyWithManifest = false,
+    this.projectInstallAtGitRoot = false,
     this.legacyInstallFormat,
     this.legacyInstallPath,
     this.legacyExecutionRulesPath,
@@ -211,6 +217,26 @@ class AgentConfig {
   /// after the manifest, so a directory anywhere else is treated as the user's
   /// even when its `SKILL.md` names a Somnio skill.
   final bool hasPreManifestSkillDirs;
+
+  /// Whether this agent's skills were only ever installed with a manifest, so
+  /// that anything unrecorded in its folders is treated as the user's.
+  ///
+  /// A killed install or a lost manifest can leave a Somnio copy unrecorded; it
+  /// is kept too, to delete by hand. `uninstall --skills` removes nothing by
+  /// name from those folders, and an install in any scope keeps a directory of
+  /// a skill's name that no manifest records, unless it holds only the start of
+  /// what the install would write.
+  /// Only for an agent first supported with the manifest whose folder may hold
+  /// the user's own skills in any form: the earlier agents keep their sweep for
+  /// the flat files their old releases wrote.
+  final bool installsOnlyWithManifest;
+
+  /// Whether a project install is anchored at the git root of the project
+  /// folder rather than the folder itself.
+  ///
+  /// For an agent that reads project skills only at the git root, so an
+  /// install from a subdirectory would land where the agent never looks.
+  final bool projectInstallAtGitRoot;
 
   /// The [InstallFormat] an earlier CLI release installed this agent's
   /// skills in, when that differs from [installFormat].
@@ -444,6 +470,11 @@ class AgentConfig {
     );
   }
 
+  /// The folder a project install under [projectRoot] is anchored at: its
+  /// git root with [projectInstallAtGitRoot], otherwise [projectRoot].
+  String _projectAnchor(String projectRoot) =>
+      projectInstallAtGitRoot ? _gitRootOf(projectRoot) : projectRoot;
+
   /// Substitutes the placeholders in [template], relocating a [configHome]
   /// prefix to [configHomeVariable]'s value when [environment] sets it.
   String _resolve(
@@ -481,6 +512,10 @@ class AgentConfig {
   /// [InstallScope.global] and at [projectRoot] for [InstallScope.project]
   /// (through [projectInstallPath] when set).
   ///
+  /// With [projectInstallAtGitRoot] the project scope anchors at the nearest
+  /// ancestor of [projectRoot], itself included, that holds a `.git` entry,
+  /// and at [projectRoot] when none does.
+  ///
   /// [environment] only applies to the global scope; see
   /// [configHomeVariable].
   String resolvedScopedInstallPath({
@@ -499,14 +534,15 @@ class AgentConfig {
     }
     return _resolve(
       projectInstallPath ?? installPath,
-      home: projectRoot,
+      home: _projectAnchor(projectRoot),
       name: name,
       environment: const {},
     );
   }
 
   /// Resolves the execution rules path for [scope], anchoring at [home] for
-  /// [InstallScope.global] and at [projectRoot] for [InstallScope.project].
+  /// [InstallScope.global] and at [projectRoot] for [InstallScope.project],
+  /// moved to its git root like [resolvedScopedInstallPath].
   String resolvedScopedExecutionRulesPath({
     required InstallScope scope,
     required String home,
@@ -516,7 +552,7 @@ class AgentConfig {
   }) {
     final global = scope == InstallScope.global;
     return resolvedExecutionRulesPath(
-      home: global ? home : projectRoot,
+      home: global ? home : _projectAnchor(projectRoot),
       name: name,
       environment: global ? environment : const {},
     );
@@ -552,5 +588,19 @@ class AgentConfig {
       return readInstructionTemplate!.replaceAll('{file}', filePath);
     }
     return 'Read and follow ALL instructions in $filePath';
+  }
+}
+
+/// The nearest ancestor of [path], itself included, holding a `.git` entry (a
+/// directory, or a file in a worktree or submodule), or [path] when none does.
+String _gitRootOf(String path) {
+  final start = p.normalize(p.absolute(path));
+  for (var dir = start;; dir = p.dirname(dir)) {
+    final marker = p.join(dir, '.git');
+    if (FileSystemEntity.typeSync(marker, followLinks: false) !=
+        FileSystemEntityType.notFound) {
+      return dir;
+    }
+    if (p.dirname(dir) == dir) return path;
   }
 }

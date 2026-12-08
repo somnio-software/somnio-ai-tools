@@ -263,7 +263,7 @@ Manage the lifecycle of installed skills. Skills are versioned independently of 
 
 Every skill the CLI writes is recorded in a `.somnio-skills.json` manifest at the root of the agent's install directory (one per agent and scope). `update` and `remove` act only on what that manifest lists — a skill you authored by hand is never touched, even if it shares a name with a shipped one.
 
-**Scopes.** A skill can live in the agent's config directory (`--global`, e.g. `~/.claude/skills`) or inside the current project (`--project`, e.g. `./.claude/skills`).
+**Scopes.** A skill can live in the agent's config directory (`--global`, e.g. `~/.claude/skills`) or inside the current project (`--project`, e.g. `./.claude/skills`). Kimi Code's project folder is anchored at the git root of the current directory, since Kimi Code reads project skills only there.
 
 `install` and `update` first offer to remove Somnio skills installed by skills.sh — see [Cleanup of skills.sh installs](#cleanup-of-skillssh-installs).
 
@@ -492,7 +492,7 @@ A summary is printed at the end with total tokens, cost, and time breakdown.
 
 Somnio uses a data-driven agent registry. Adding a new agent requires a single `AgentConfig` entry.
 
-Eleven agents can execute audits via `somnio run`, and six more only receive skills via `somnio setup`. [Supported Agents](agents.md) lists each one with its CLI id, install format, global and project folders, config home variable and `somnio run` binary.
+Twelve agents can execute audits via `somnio run`, and six more only receive skills via `somnio setup`. [Supported Agents](agents.md) lists each one with its CLI id, install format, global and project folders, config home variable and `somnio run` binary.
 
 Agents that load skills as `<name>/SKILL.md` directories get one per skill, with its `references/`, `assets/` and `agents/` next to it. Releases before 3.2.12 wrote flat `<name>.md` files plus a `somnio_rules/` directory for Codex, Gemini CLI, Augment Code, OpenCode, Cline, CodeBuddy and Qwen CLI, which they never load, and later releases moved Antigravity, Windsurf, Amp, GitHub Copilot, Amazon Q, Roo Code and Kilo Code to the folders they read, and OpenCode to the folder it documents. `somnio skills update` moves what the old manifest recorded into the current layout and deletes the old files. `somnio skills remove` and `somnio uninstall --skills` also clean the old folders, and [keep your own files there](agents.md#what-the-commands-do-with-an-old-location), with the limits listed there. Run `somnio skills update` once after upgrading so `somnio run` finds the references in the skill directories. [Folders earlier releases used](agents.md#folders-earlier-releases-used) has the old and new folders, the release that moved each, and what each command does with them.
 
