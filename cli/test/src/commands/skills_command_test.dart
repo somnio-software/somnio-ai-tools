@@ -201,6 +201,12 @@ void main() {
       late File ownSkill;
 
       setUp(() {
+        // Kimi Code anchors a project install at the nearest git root: mark
+        // the fake home and project as ones, so a system temp folder inside a
+        // checkout never moves the install, or its removal, out of the fixture.
+        for (final root in [home.path, workDir]) {
+          Directory(p.join(root, '.git')).createSync();
+        }
         skills = p.join(home.path, '.kimi-code', 'skills');
         // Named like a Somnio skill this run does not install, so only the
         // manifest tells it from Somnio's own.
@@ -316,6 +322,29 @@ void main() {
           expectKept(result, dir, own);
         });
 
+        test('installs at the git root when run from a subfolder', () async {
+          final subDir = p.join(workDir, 'sub', 'dir');
+          Directory(subDir).createSync(recursive: true);
+          final dir = p.join(workDir, '.kimi-code', 'skills');
+
+          final result = await runSkills(
+            installArgs,
+            workingDirectory: subDir,
+          );
+
+          expect(result.exitCode, 0, reason: '${result.stdout}');
+          expect(
+            File(p.join(dir, skill.name, 'SKILL.md')).readAsStringSync(),
+            contains('name: ${skill.name}'),
+          );
+          expect(SkillManifest.load(dir).entryFor(skill.name), isNotNull);
+          expect(
+            Directory(p.join(subDir, '.kimi-code')).existsSync(),
+            isFalse,
+          );
+        });
+
+        // Starts the CLI from source three times.
         test('installs, updates and removes a skill beside a hand-written one',
             () async {
           final dir = p.join(workDir, '.kimi-code', 'skills');
@@ -339,7 +368,7 @@ void main() {
           expect(remove.exitCode, 0, reason: '${remove.stdout}');
           expect(installed.existsSync(), isFalse);
           expect(own.readAsStringSync(), 'mine');
-        });
+        }, timeout: const Timeout.factor(2));
       });
 
       test('install finishes a copy killed part way', () async {
@@ -385,6 +414,7 @@ void main() {
         expect(ownSkill.existsSync(), isTrue);
       });
 
+      // Starts the CLI from source three times.
       test('KIMI_CODE_HOME leaves the skills in ~/.kimi-code alone', () async {
         await install();
         final relocated = p.join(home.path, '.config', 'kimi-code');

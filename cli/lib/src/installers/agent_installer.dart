@@ -42,7 +42,8 @@ class AgentInstaller extends Installer {
   /// interactive install) keep today's behavior unchanged.
   final InstallScope scope;
 
-  /// Root directory [InstallScope.project] re-anchors `{home}` at. Defaults
+  /// Root directory [InstallScope.project] re-anchors `{home}` at (its git
+  /// root with [AgentConfig.projectInstallAtGitRoot]). Defaults
   /// to the current working directory so callers that don't pass it get the
   /// natural "wherever the CLI was invoked" answer.
   final String projectRoot;
@@ -105,7 +106,8 @@ class AgentInstaller extends Installer {
   /// skills. A symlink to anywhere else (a dotfiles folder) is still
   /// [agent]'s own.
   ///
-  /// Project folders are those under [projectRoot] only, and are not
+  /// Project folders are those under [projectRoot] (or its git root, for an
+  /// agent with [AgentConfig.projectInstallAtGitRoot]) only, and are not
   /// checked when [projectRoot] is itself inside a legacy folder, where
   /// every one of them would be.
   static String? ownLegacyInstallDir(

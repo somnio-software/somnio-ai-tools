@@ -431,10 +431,11 @@ class AgentConfig {
     return _resolve(template, home: home, environment: environment);
   }
 
-  /// Every directory a project install may live in under [projectRoot]: the
-  /// current project location when [supportsProjectScope], then
-  /// [legacyInstallPath] re-anchored at [projectRoot] — even for an agent
-  /// that has no project location anymore, so an old one stays removable.
+  /// Every directory a project install may live in under [projectRoot] (its
+  /// git root with [projectInstallAtGitRoot]): the current project location
+  /// when [supportsProjectScope], then [legacyInstallPath] re-anchored at
+  /// [projectRoot] — even for an agent that has no project location anymore,
+  /// so an old one stays removable.
   List<String> resolvedProjectInstallPaths({required String projectRoot}) => {
         if (supportsProjectScope)
           resolvedScopedInstallPath(
