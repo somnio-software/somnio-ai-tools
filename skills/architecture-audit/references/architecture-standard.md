@@ -450,10 +450,13 @@ break cycles. A stage the profile does not call for is skipped.
 
 An action that fits several stages belongs to the earliest of them: a
 forbidden edge between other modules that closes a cycle (an R7 edge
-pointing up, say) is stage 2 work, not stage 3. An edge into the root never
-closes a cycle under R2, so every dependency on the root stays stage 3
-work. Work no stage names goes with the nearest one: AP2 with stage 5, R6
-and R8 with stage 4, and oversized files (M8) with stage 7.
+pointing up, say) is stage 2 work, not stage 3 or 4. Stage 2 takes only
+edges that close a cycle: a feature edge that closes none, a screen import
+included, is stage 4 work; an upward R7 edge that closes none is stage 3
+work; and an edge into the root never closes a cycle under R2, so every
+dependency on the root stays stage 3 work. Work no stage names goes with
+the nearest one: AP2 with stage 5, R6 and R8 with stage 4, and oversized
+files (M8) with stage 7.
 
 ## 10. Stack notes
 

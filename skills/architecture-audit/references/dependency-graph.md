@@ -113,7 +113,8 @@ them (one decimal).
   `featureCycles` (the largest in full), `cyclesAllEdges` and
   `largestCycleAllEdges` (cycles over every edge, forbidden ones included,
   with edges into the root left out, so no listed cycle runs through the
-  root: R5 counts those edges; they feed M2, I2 and R2), `cycles` and
+  root; R5 counts those edges. These two fields feed M2, I2 and R2),
+  `cycles` and
   `largestCycle` (over allowed edges only; context),
   `mutualFeaturePairs`, `deepEdges`, `deepEdgeShare` and
   `uncheckedEdgeShare`.
