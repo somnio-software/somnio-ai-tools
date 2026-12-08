@@ -201,12 +201,12 @@ A fixed number of hours is not enough: zones with DST change their offset during
 
 **Relative dates.** Resolve "today", "this week" and a missing year in the chosen zone, never the host's clock, which can be a day or a year off near midnight or New Year for a user in another zone (`clockify_py -c 'import sys; from datetime import datetime; from zoneinfo import ZoneInfo; print(datetime.now(ZoneInfo(sys.argv[1])).strftime("%Y-%m-%d"))' "$ZONE"`). A range that crosses New Year ("Dec 30 – Jan 2") rolls the year forward.
 
-**2. Convert** with this helper (needs the `clockify_py` helper; Python 3.9+ standard `zoneinfo`, and `pip install tzdata` on Windows). Each argument is `"YYYY-MM-DD HH:MM-HH:MM"` (start–end) or `"YYYY-MM-DD HH:MM"` (open-ended); the output is one line per argument: `start-UTC end-UTC minutes`. An end before the start falls on the next day (`22:00-02:00`); an end equal to the start (`09:00-09:00`) is an error, so ask the user what they meant; no ranges at all is an error too. On any error (a bad zone name, a skipped or repeated local time, an empty range, a malformed argument) the whole output is discarded: nothing is printed and the exit status is non-zero, so never build a preview from partial lines.
+**2. Convert** with this helper (needs the `clockify_py` helper; Python 3.9+ standard `zoneinfo`, and `pip install tzdata` on Windows). Each argument is exactly `"YYYY-MM-DD HH:MM-HH:MM"` (start–end) or `"YYYY-MM-DD HH:MM"` (open-ended), with zero-padded fixed-width fields (`9:00` is an error, write `09:00`), and the zone is an IANA name (an empty or malformed zone is an error); the output is one line per argument: `start-UTC end-UTC minutes`. An end before the start falls on the next day (`22:00-02:00`); an end equal to the start (`09:00-09:00`) is an error, so ask the user what they meant; no ranges at all is an error too. On any error (a bad zone name, a skipped or repeated local time, an empty range, a malformed argument or zone) the whole output is discarded: nothing is printed and the exit status is non-zero, so never build a preview from partial lines.
 
 ```bash
 clockify_utc() {
   clockify_py - "$@" <<'PY'
-import sys
+import re, sys
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -214,7 +214,7 @@ if len(sys.argv) < 3:
     sys.exit("usage: clockify_utc ZONE 'YYYY-MM-DD HH:MM[-HH:MM]' ...")
 try:
     zone = ZoneInfo(sys.argv[1])
-except ZoneInfoNotFoundError:
+except (ZoneInfoNotFoundError, ValueError):
     sys.exit(f"Unknown time zone {sys.argv[1]!r} (Windows: run pip install tzdata)")
 fmt = "%Y-%m-%dT%H:%M:%S.000Z"
 
@@ -225,8 +225,11 @@ def to_utc(day, hm):
         sys.exit(f"{day} {hm} is skipped or repeated by a DST change in {sys.argv[1]}; ask the user which instant they mean")
     return first.astimezone(timezone.utc)
 
+shape = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(-\d{2}:\d{2})?")
 rows = []
 for arg in sys.argv[2:]:
+    if not shape.fullmatch(arg):
+        sys.exit(f"{arg!r}: expected 'YYYY-MM-DD HH:MM' or 'YYYY-MM-DD HH:MM-HH:MM'")
     try:
         day, span = arg.split()
         start_hm, _, end_hm = span.partition("-")
