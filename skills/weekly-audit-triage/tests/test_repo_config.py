@@ -77,6 +77,19 @@ class TestValidate(unittest.TestCase):
                                        "verify", "report_name", "apps", "excluded_paths", "ship_skill",
                                        "scheduled_scans"})
 
+    def test_auto_approve_is_kept_when_given_and_never_defaulted(self):  # CLOS-468
+        for value in (True, False):
+            config, errors = repo_config.validate(valid(auto_approve=value))
+            self.assertEqual(errors, [])
+            self.assertIs(config["auto_approve"], value)
+        config, _ = repo_config.validate(valid())
+        self.assertNotIn("auto_approve", config)
+
+    def test_auto_approve_must_be_a_real_boolean(self):
+        for value in (1, 0, "yes", "true", None, []):
+            _, errors = repo_config.validate(valid(auto_approve=value))
+            self.assertIn("'auto_approve' must be a bool", errors, repr(value))
+
     def test_values_are_checked(self):
         _, errors = repo_config.validate(valid(
             version=2, repo="widgets", jira_project="wid", base_branch=" ", apps=[], excluded_paths=[""],

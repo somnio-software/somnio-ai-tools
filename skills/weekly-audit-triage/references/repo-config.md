@@ -51,11 +51,12 @@ one error per line: the repository is not processed, and the errors go into the 
 | `tools` | no | object | The scan tools the Weekly checks routine installs at the version CI uses, each mapped to the repository file that pins it: `{"gitleaks": ".github/workflows/ci.yml", "trivy": ".github/actions/setup-trivy/action.yml"}`. Keys: `gitleaks` and `trivy`. Paths are relative to the repository root, without `..`. The file sets exactly one `<TOOL>_VERSION:` and one `<TOOL>_SHA256:` value (`weekly-audit-checks/scripts/install_tools.py`), and is read on the default branch, like this config. A listed tool runs only as that binary. |
 | `services` | no | list | Services the health audits' tests need, which the Weekly checks routine starts before them: `{"name", "run", "env"}`. `name` is unique; `run` is a command run from the repository root, for at most 10 minutes, that starts the service in the background and returns; `env` (an object of strings, optional) is exported to the health audits and holds local test settings, never a secret. Its names are upper-case (`[A-Z_][A-Z0-9_]*`) and never `PATH`, `LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`, `IFS`, `SHELLOPTS`, `BASHOPTS`, `PS4` or `PROMPT_COMMAND`, which would change how every command of the audits runs. At least one. It is the only command of the config the Weekly checks routine runs. |
 | `scheduled_scans` | no | list of file names | Workflows in `.github/workflows/` whose scheduled runs on `base_branch` the triage reads as findings (`scripts/scheduled_scans.py`), e.g. `["vulnerability-scan.yml"]`. A file name only (`^[A-Za-z0-9._-]+\.ya?ml$`), never a path, each listed once. Default `[]`: the triage reads no scheduled run. |
+| `auto_approve` | no | boolean | `true`: the fixer takes the repository's `weekly-audit` + `audit-auto-fixable` tickets created that day and still in To Do without waiting for a person's `audit-approved` (an earlier day's ticket still waits for one), and labels each ticket it takes `audit-auto-approved`. `true` or `false` only (`1`, `"yes"`, `"true"` and `null` are errors). Absent or `false`: a person approves each ticket with `audit-approved`. Setting it, or removing it to go back, is a pull request in this repository. |
 | `_comment` | no | string | Free text for people; ignored. |
 
 Any other field is an error, so a misspelt field is caught instead of silently ignored. A config without
-`audits`, `slack_channel`, `dora`, `ai_tools_ref`, `tools` and `services` prints exactly as before they
-existed, plus `"scheduled_scans": []`; no other of these fields gets a default.
+`audits`, `slack_channel`, `dora`, `ai_tools_ref`, `tools`, `services` and `auto_approve` prints exactly
+as before they existed, plus `"scheduled_scans": []`; no other of these fields gets a default.
 
 ## Report checks
 

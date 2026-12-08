@@ -32,6 +32,7 @@ OPTIONAL = {
     "tools": dict,
     "services": list,
     "scheduled_scans": list,
+    "auto_approve": bool,
 }
 IGNORED = {"_comment"}
 VERIFY_KEYS = {"name", "run", "when"}
