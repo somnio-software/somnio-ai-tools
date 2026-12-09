@@ -1,7 +1,7 @@
 # Canonical Best-Practices Report Template
 
-**Status:** authoritative reference · **Applies to:** the seven `skills/<stack>-best-practices/`
-bundles (`flutter`, `react`, `angular`, `angularjs`, `python`, `nestjs`, `dotnet`, `nextjs`) · **Consumed by:** nobody.
+**Status:** authoritative reference · **Applies to:** the `skills/<stack>-best-practices/`
+bundles (`flutter`, `react`, `angular`, `angularjs`, `python`, `nestjs`, `dotnet`, `nextjs`, `terraform`) · **Consumed by:** nobody.
 This file is **not** read by the CLI, the runner, or any `references/*.md` rule. It is the single
 written source of truth a skill author copies from when hand-editing a skill's
 `assets/report-template.md`. It plays the same role for the seven `*-best-practices` skills that
@@ -70,6 +70,7 @@ Read from each skill's `assets/report-template.md` and `references/` directory �
 | angular | Testing Quality, Component Architecture, Lifecycle & DI Patterns, Services & State Management, Change Detection & Performance, TypeScript Standards | 6 | 8 |
 | angularjs | Testing Quality, Component Architecture, Scope & Binding Patterns, State Management, Performance, JavaScript Standards | 6 | 8 |
 | python | Typing, Code Style, Function Design, Data Validation, Error Handling, Module Structure, Testing Quality | 7 | 9 |
+| terraform | Module Design & Composition, Variables & Outputs, Naming & Code Style, Version Constraints, State & Environment Separation, Testing Quality, Documentation | 7 | 9 |
 
 flutter has exactly **3** scored sections and exactly **3** analysis files in `references/`
 (`testing-quality.md`, `architecture-compliance.md`, `code-standards.md`) — see the hard
@@ -235,6 +236,7 @@ Weights, by skill (each sums to 100 — verified by hand, not taken on an agent'
 | angular | Testing Quality 20 / Component Architecture 25 / Lifecycle & DI Patterns 15 / Services & State Management 15 / Change Detection & Performance 15 / TypeScript Standards 10 |
 | angularjs | Testing Quality 20 / Component Architecture 25 / Scope & Binding Patterns 15 / State Management 15 / Performance 15 / JavaScript Standards 10 |
 | python | Typing 15 / Code Style 10 / Function Design 15 / Data Validation 15 / Error Handling 15 / Module Structure 10 / Testing Quality 20 |
+| terraform | Module Design & Composition 20 / Variables & Outputs 20 / Naming & Code Style 10 / Version Constraints 15 / State & Environment Separation 15 / Testing Quality 10 / Documentation 10 |
 
 **Each skill keeps its own weights. Never cross-apply weights between skills** — flutter's
 Testing Quality is weighted 30, python's is weighted 20; they are different formulas measuring
