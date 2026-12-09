@@ -33,8 +33,8 @@ carry on, since it is a warning and not a stop: "Warning: the audited path
 is in a temporary directory; the report and the score history are written
 inside it and are lost when it is deleted, so the next audit of this
 repository will find no history." Record it in the artifact, from where
-the report carries it to Section 2. It is never written before the report's
-title.
+the report carries it to Section 2. In the report it goes after the
+`Previous` line, never before the `# Architecture Audit Report` title.
 
 Record, with the file that proves it:
 - **Manifests**: `pubspec.yaml`, `package.json`, `pyproject.toml` /

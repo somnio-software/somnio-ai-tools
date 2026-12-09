@@ -573,6 +573,7 @@ class Mapping(Case):
         self.assertEqual(m['sizes']['linesByModule'], {'a': 70, 'root': 30, 'widgets': 10})
         self.assertAlmostEqual(m['sizes']['rootShare'], 300 / 11)  # 27.27...: not rounded
         self.assertEqual(m['structuralCoupling']['cyclesAllEdges'], [])
+        self.assertEqual(m['structuralCoupling']['largestCycleAllEdges'], 0)
         self.assertEqual(m['totals']['crossModuleEdges'], 2)  # root->a, a->widgets; root files share one module
 
     def test_catch_all_matches_last_and_prefixes_respect_segments(self):
@@ -733,7 +734,7 @@ class GraphMetrics(Case):
         self.assertIn('warning: no import edges', self.last.stderr)
         self.assertEqual(m['totals']['unresolvedInternal'], 0)
 
-    def test_allowed_cycles_exclude_violation_edges(self):
+    def test_a_feature_importing_the_root_is_an_r5_violation_not_a_cycle(self):
         self.write({'pubspec.yaml': 'name: app\n', 'lib/main.dart': "import 'f/f.dart';\n",
                     'lib/f/f.dart': "import '../main.dart';\n"})
         self.files_tsv(('.dart',))
@@ -741,8 +742,32 @@ class GraphMetrics(Case):
         m = self.metrics('dart')
         self.assertEqual(m['structuralCoupling']['cycles'], [])
         self.assertEqual(m['structuralCoupling']['largestCycle'], 0)
-        self.assertEqual(m['structuralCoupling']['cyclesAllEdges'], [['f', 'r']])
+        self.assertEqual(m['structuralCoupling']['cyclesAllEdges'], [])
+        self.assertEqual(m['structuralCoupling']['largestCycleAllEdges'], 0)
         self.assertEqual(m['violations']['feature->root']['rule'], 'R5')
+
+    def test_cycles_through_the_root_are_left_out_but_feature_cycles_beside_it_are_found(self):
+        # The root imports every feature and every feature imports lib/main.dart: those edges close a cycle
+        # through the root on any app, so R5 counts them and the all-edges cycles leave the root out.
+        for name, mutual, cycles, largest in (('every feature imports the root', False, [], 0),
+                                              ('f0 and f1 also import each other', True, [['f0', 'f1']], 2)):
+            with self.subTest(name):
+                tree = {'pubspec.yaml': 'name: app\n',
+                        'lib/main.dart': ''.join(f"import 'f{i}/f{i}.dart';\n" for i in range(4))}
+                for i in range(4):
+                    peer = {0: 1, 1: 0}.get(i) if mutual else None
+                    tree[f'lib/f{i}/f{i}.dart'] = "import '../main.dart';\n" + (
+                        f"import '../f{peer}/f{peer}.dart';\n" if peer is not None else '')
+                self.write(tree)
+                self.files_tsv(('.dart',))
+                self.module_map([('main', 'root', 'no', 'lib/main.dart', '-')]
+                                + [(f'f{i}', 'feature', 'no', f'lib/f{i}', '-') for i in range(4)])
+                m = self.metrics('dart')
+                self.assertEqual(m['structuralCoupling']['cyclesAllEdges'], cycles)
+                self.assertEqual(m['structuralCoupling']['largestCycleAllEdges'], largest)
+                self.assertEqual(m['structuralCoupling']['cycles'], [])
+                self.assertEqual(m['rootImports']['sites'], 4)
+                self.assertEqual(m['violations']['feature->root']['count'], 4)
 
     def test_deep_and_unchecked_count_allowed_edges_only(self):
         self.write({'a/index.ts': ("import '../b/src/inner';\nimport '../s/src/inner';\nimport '../s/open';\n"
@@ -776,6 +801,7 @@ class GraphMetrics(Case):
         self.assertEqual(m['structuralCoupling']['featureEdges'], 1)
         self.assertEqual(m['structuralCoupling']['cycles'], [])
         self.assertEqual(m['structuralCoupling']['cyclesAllEdges'], [['c', 'fa']])
+        self.assertEqual(m['structuralCoupling']['largestCycleAllEdges'], 2)
 
     def test_sizes_skip_generated_files(self):
         self.write({'pubspec.yaml': 'name: app\n', 'lib/main.dart': "import 'a/a.dart';\n",
@@ -967,9 +993,12 @@ class RootPlacement(Case):
                                              ('lib', 'shared-common', 'no', 'lib', '-'),
                                              ('root', 'root', 'no', 'app/__init__.py', '-')])
         self.assertEqual((mixed['sites'], mixed['directories']), (0, []))
-        self.assertEqual(mixed['indexFiles'], [{'file': 'app/__init__.py', 'module': 'root'},
-                                               {'file': 'pkg/__init__.py', 'module': 'marker'},
-                                               {'file': 'web/index.ts', 'module': 'barrel'}])
+        self.assertEqual(mixed['indexFiles'], [{'file': 'app/__init__.py', 'module': 'root', 'directory': 'app',
+                                                'rootFiles': 0, 'otherFiles': 0},
+                                               {'file': 'pkg/__init__.py', 'module': 'marker', 'directory': 'pkg',
+                                                'rootFiles': 2, 'otherFiles': 0},
+                                               {'file': 'web/index.ts', 'module': 'barrel', 'directory': 'web',
+                                                'rootFiles': 2, 'otherFiles': 0}])
 
     def test_an_index_beside_a_root_index_is_listed_even_with_no_other_root_file(self):
         mixed, _, _ = self.placement(['web/index.ts', 'web/index.tsx', 'lib/index.ts'],
@@ -977,8 +1006,25 @@ class RootPlacement(Case):
                                       ('shell', 'shared-common', 'no', 'web/index.tsx', '-'),
                                       ('lib', 'shared-common', 'no', 'lib', '-')])
         self.assertEqual((mixed['sites'], mixed['indexFiles']),
-                         (0, [{'file': 'web/index.ts', 'module': 'root'},
-                              {'file': 'web/index.tsx', 'module': 'shell'}]))
+                         (0, [{'file': 'web/index.ts', 'module': 'root', 'directory': 'web', 'rootFiles': 0, 'otherFiles': 0},
+                              {'file': 'web/index.tsx', 'module': 'shell', 'directory': 'web',
+                               'rootFiles': 0, 'otherFiles': 0}]))
+
+    def test_an_index_file_reports_the_side_sizes_of_a_directory_that_is_not_mixed_without_it(self):
+        mixed, _, _ = self.placement(['app/__init__.py', 'app/a.py', 'app/b.py'],
+                                     [('root', 'root', 'no', 'app/__init__.py', '-'),
+                                      ('a', 'feature', 'no', 'app/a.py', '-'),
+                                      ('kit', 'shared-common', 'no', 'app/b.py', '-')])
+        self.assertEqual((mixed['sites'], mixed['directories']), (0, []))
+        self.assertEqual(mixed['indexFiles'], [{'file': 'app/__init__.py', 'module': 'root', 'directory': 'app',
+                                                'rootFiles': 0, 'otherFiles': 2}])
+
+    def test_an_index_file_at_the_repository_root_reports_directory_dot(self):
+        mixed, _, _ = self.placement(['__init__.py', 'main.py'],
+                                     [('root', 'root', 'no', '__init__.py', '-'),
+                                      ('root', 'root', 'no', 'main.py', '-')])
+        self.assertEqual(mixed['indexFiles'], [{'file': '__init__.py', 'module': 'root', 'directory': '.',
+                                                'rootFiles': 1, 'otherFiles': 0}])
 
     def test_names_that_only_start_with_index_still_count(self):
         files = ['web/main.ts', 'web/app.ts', 'web/index_page.ts', 'lib/a.dart', 'lib/b.dart', 'lib/indexer.dart']

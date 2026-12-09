@@ -120,24 +120,39 @@ Rate each class:
 
 For each enforced or partial class that has existing violations inside
 the modules its check covers (by the `rule` field of the violation kinds
-in step 2, the R4 and R8 sites in step 3), find how the check tolerates
-them. Violations outside the covered modules are a coverage gap, which K2
-already scores; list their count, but they are not held or tolerated by
-the check:
+in step 2; for R2, which has no violation kind, the cycles in
+`cyclesAllEdges` from step 2; the R4 and R8 sites in step 3), find how the
+check tolerates them. Violations outside the covered modules are a
+coverage gap, which K2 already scores; list their count, but they are not
+held or tolerated by the check:
 - a **baseline or allowlist** file the check reads (path, entry count);
 - whether the check fails on growth, and whether it fails on, or
   automatically prunes, entries that no longer occur (a ratchet that can
-  only shrink). Judge growth from what an entry keys on: when the number
-  of violations can rise without failing the check, the baseline misses
-  growth (a swap of one violation for another at the same count is not
-  growth). An entry per module pair, or per file, with no count lets a new
-  import inside a listed key pass; an entry per violation site, or a key
-  with a count the check compares, does not. K3 scores a baseline that
-  misses growth 2, not 5;
+  only shrink). Judge growth from what an entry keys on: the baseline
+  misses growth when a violation that is not in it can pass the check,
+  also when another violation has gone and the count stays the same (a
+  new violation that takes the place of a removed one is growth). An entry
+  per violation, in the unit named below, holds each one: a new violation
+  has no entry and fails. So does an entry per finer key that every new
+  violation must add (a file and package for an R8 pair, a module-to-module
+  edge for an R2 cycle). A total, a count per key that can span several
+  violations, a wildcard entry, and a key coarser than the unit (for a
+  file-level site, a source-and-target module pair or a file; for R8
+  containment, a module or a file alone; in each a new import inside a
+  listed key passes) do not:
+  a count cannot tell a swap from no change, and K3 treats that as the
+  limit of a count baseline, not as growth to forgive. K3 scores a
+  baseline that misses growth 2, not 5;
 - ignore comments, disabled rules or suppressions in source (count them
   with `grep`).
 
-For this section a violation is a file-level site, whatever the class.
+For this section a violation is a file-level site, whatever the class,
+except R2, where it is one cycle in `cyclesAllEdges`, and R8 containment,
+where it is one (module, package) pair, the unit I5 counts. An entry per
+such pair (or per file and package) holds every containment violation, and
+a new import of a listed package inside a listed pair is no new violation;
+an entry per module, or per file alone, does not hold it, since a new
+package passes.
 When no enforced or partial class has existing violations inside its
 covered modules, write "none to hold": K3 is then not applicable.
 
