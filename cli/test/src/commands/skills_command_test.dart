@@ -167,6 +167,7 @@ void main() {
       String? workingDirectory,
       String claudeConfigDir = '',
       String xdgConfigHome = '',
+      String kimiCodeHome = '',
     }) =>
         Process.run(
           Platform.resolvedExecutable,
@@ -180,6 +181,11 @@ void main() {
             'CLAUDE_CONFIG_DIR': claudeConfigDir,
             // Blank by default for the same reason (OpenCode's skills).
             'XDG_CONFIG_HOME': xdgConfigHome,
+            // And for Kimi Code's.
+            'KIMI_CODE_HOME': kimiCodeHome,
+            // Blank, so the skills.sh cleanup reads the fake home's lock and
+            // never the caller's.
+            'XDG_STATE_HOME': '',
             // Keep pub reading the real cache instead of creating one under
             // the fake home.
             'PUB_CACHE': _pubCache,
@@ -188,6 +194,308 @@ void main() {
 
     Future<ProcessResult> runUpdate(List<String> args) =>
         runSkills(['update', '--agent', 'claude', ...args]);
+
+    group('Kimi Code', () {
+      final skill = SkillRegistry.skills[0];
+      late String skills;
+      late File ownSkill;
+
+      setUp(() {
+        // Kimi Code anchors a project install at the nearest git root: mark
+        // the fake home and project as ones, so a system temp folder inside a
+        // checkout never moves the install, or its removal, out of the fixture.
+        for (final root in [home.path, workDir]) {
+          Directory(p.join(root, '.git')).createSync();
+        }
+        skills = p.join(home.path, '.kimi-code', 'skills');
+        // Named like a Somnio skill this run does not install, so only the
+        // manifest tells it from Somnio's own.
+        ownSkill = File(p.join(skills, _auditB, 'SKILL.md'));
+      });
+
+      void writeOwnSkill() => ownSkill
+        ..createSync(recursive: true)
+        ..writeAsStringSync('---\nname: $_auditB\ndescription: x\n---\n');
+
+      Future<void> install({String kimiCodeHome = ''}) async {
+        final result = await runSkills(
+          [
+            'install',
+            '--agent',
+            'kimi',
+            '--skills',
+            skill.id,
+            '--global',
+          ],
+          kimiCodeHome: kimiCodeHome,
+        );
+        expect(result.exitCode, 0, reason: '${result.stdout}');
+      }
+
+      test('install writes the skill directory and no shared folder', () async {
+        await install();
+
+        expect(
+          File(p.join(skills, skill.name, 'SKILL.md')).existsSync(),
+          isTrue,
+        );
+        expect(Directory(p.join(home.path, '.agents')).existsSync(), isFalse);
+      });
+
+      test('install keeps a hand-written folder with the skill\'s name',
+          () async {
+        final own = File(p.join(skills, skill.name, 'SKILL.md'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('mine');
+        final notes = File(p.join(skills, skill.name, 'notes', 'n.md'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('mine');
+
+        final result = await runSkills(
+          ['install', '--agent', 'kimi', '--skills', skill.id, '--global'],
+        );
+
+        expect('${result.stdout}${result.stderr}', contains('kept'));
+        expect(own.readAsStringSync(), 'mine');
+        expect(notes.existsSync(), isTrue);
+        expect(SkillManifest.load(skills).entryFor(skill.name), isNull);
+      });
+
+      group('--project', () {
+        final installArgs = [
+          'install',
+          '--agent',
+          'kimi',
+          '--skills',
+          skill.id,
+          '--project',
+        ];
+
+        File writeOwnFolder(String dir) {
+          File(p.join(dir, skill.name, 'notes', 'n.md'))
+            ..createSync(recursive: true)
+            ..writeAsStringSync('mine');
+          return File(p.join(dir, skill.name, 'SKILL.md'))
+            ..writeAsStringSync('mine');
+        }
+
+        void expectKept(ProcessResult result, String dir, File own) {
+          expect(result.exitCode, 0, reason: '${result.stdout}');
+          expect('${result.stdout}${result.stderr}', contains('kept'));
+          expect(own.readAsStringSync(), 'mine');
+          expect(
+            File(p.join(dir, skill.name, 'notes', 'n.md')).existsSync(),
+            isTrue,
+          );
+          expect(SkillManifest.load(dir).entryFor(skill.name), isNull);
+        }
+
+        test('keeps a hand-written folder in a plain project', () async {
+          final dir = p.join(workDir, '.kimi-code', 'skills');
+          final own = writeOwnFolder(dir);
+
+          final result = await runSkills(installArgs);
+
+          expectKept(result, dir, own);
+        });
+
+        test('keeps a hand-written global folder when run from \$HOME',
+            () async {
+          final own = writeOwnFolder(skills);
+
+          final result = await runSkills(
+            installArgs,
+            workingDirectory: home.path,
+          );
+
+          expectKept(result, skills, own);
+        });
+
+        test('keeps a hand-written folder when KIMI_CODE_HOME is the project',
+            () async {
+          final kimiHome = p.join(workDir, '.kimi-code');
+          final dir = p.join(kimiHome, 'skills');
+          final own = writeOwnFolder(dir);
+
+          final result = await runSkills(installArgs, kimiCodeHome: kimiHome);
+
+          expectKept(result, dir, own);
+        });
+
+        test('installs at the git root when run from a subfolder', () async {
+          final subDir = p.join(workDir, 'sub', 'dir');
+          Directory(subDir).createSync(recursive: true);
+          final dir = p.join(workDir, '.kimi-code', 'skills');
+
+          final result = await runSkills(
+            installArgs,
+            workingDirectory: subDir,
+          );
+
+          expect(result.exitCode, 0, reason: '${result.stdout}');
+          expect(
+            File(p.join(dir, skill.name, 'SKILL.md')).readAsStringSync(),
+            contains('name: ${skill.name}'),
+          );
+          expect(SkillManifest.load(dir).entryFor(skill.name), isNotNull);
+          expect(
+            Directory(p.join(subDir, '.kimi-code')).existsSync(),
+            isFalse,
+          );
+        });
+
+        test('never anchors a project install at a git root that is home',
+            () async {
+          // Only home is a repository (a dotfiles checkout), so the project
+          // folder itself is the anchor: its parent would be the global one.
+          Directory(p.join(workDir, '.git')).deleteSync();
+          final subDir = p.join(workDir, 'sub');
+          Directory(subDir).createSync();
+
+          final result = await runSkills(
+            installArgs,
+            workingDirectory: subDir,
+          );
+
+          expect(result.exitCode, 0, reason: '${result.stdout}');
+          expect(
+            File(p.join(subDir, '.kimi-code', 'skills', skill.name, 'SKILL.md'))
+                .existsSync(),
+            isTrue,
+          );
+          expect(Directory(skills).existsSync(), isFalse);
+        });
+
+        // Starts the CLI from source three times.
+        test('removes only the project copy when home is a git root', () async {
+          Directory(p.join(workDir, '.git')).deleteSync();
+          final subDir = p.join(workDir, 'sub');
+          Directory(subDir).createSync();
+          final globalInstall = await runSkills(
+            ['install', '--agent', 'kimi', '--skills', skill.id, '--global'],
+            workingDirectory: subDir,
+          );
+          expect(globalInstall.exitCode, 0, reason: '${globalInstall.stdout}');
+          final projectInstall = await runSkills(
+            installArgs,
+            workingDirectory: subDir,
+          );
+          expect(projectInstall.exitCode, 0,
+              reason: '${projectInstall.stdout}');
+
+          final remove = await runSkills(
+            ['remove', '--project', '--agent', 'kimi', '--force'],
+            workingDirectory: subDir,
+          );
+
+          expect(remove.exitCode, 0, reason: '${remove.stdout}');
+          expect(
+            Directory(p.join(subDir, '.kimi-code', 'skills', skill.name))
+                .existsSync(),
+            isFalse,
+          );
+          expect(
+            File(p.join(skills, skill.name, 'SKILL.md')).existsSync(),
+            isTrue,
+          );
+        });
+
+        test('installs, updates and removes a skill beside a hand-written one',
+            () async {
+          final dir = p.join(workDir, '.kimi-code', 'skills');
+          final own = File(p.join(dir, _auditB, 'SKILL.md'))
+            ..createSync(recursive: true)
+            ..writeAsStringSync('mine');
+          final installed = File(p.join(dir, skill.name, 'SKILL.md'));
+
+          final install = await runSkills(installArgs);
+          expect(install.exitCode, 0, reason: '${install.stdout}');
+          expect(installed.readAsStringSync(), contains('name: ${skill.name}'));
+
+          installed.writeAsStringSync('stale');
+          final update = await runSkills(['update', '--agent', 'kimi']);
+          expect(update.exitCode, 0, reason: '${update.stdout}');
+          expect(installed.readAsStringSync(), contains('name: ${skill.name}'));
+
+          final remove = await runSkills(
+            ['remove', '--project', '--agent', 'kimi', '--force'],
+          );
+          expect(remove.exitCode, 0, reason: '${remove.stdout}');
+          expect(installed.existsSync(), isFalse);
+          expect(own.readAsStringSync(), 'mine');
+        }, timeout: const Timeout.factor(2));
+      });
+
+      test('install finishes a copy killed part way', () async {
+        final killed = File(p.join(skills, skill.name, 'SKILL.md'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('');
+
+        await install();
+
+        expect(killed.readAsStringSync(), contains('name: ${skill.name}'));
+        expect(SkillManifest.load(skills).entryFor(skill.name), isNotNull);
+      });
+
+      test('skills remove --global keeps a hand-written skill folder',
+          () async {
+        await install();
+        writeOwnSkill();
+
+        final result = await runSkills(
+          ['remove', '--global', '--agent', 'kimi', '--force'],
+        );
+
+        expect(result.exitCode, 0, reason: '${result.stdout}');
+        expect(Directory(p.join(skills, skill.name)).existsSync(), isFalse);
+        expect(ownSkill.existsSync(), isTrue);
+      });
+
+      test('uninstall --skills keeps a hand-written skill folder', () async {
+        await install();
+        writeOwnSkill();
+
+        removeAgentInstalls(home: home.path, environment: const {});
+        removeManifestTrackedInstalls(
+          home: home.path,
+          projectRoot: workDir,
+        );
+
+        expect(Directory(p.join(skills, skill.name)).existsSync(), isFalse);
+        expect(
+          File(p.join(skills, SkillManifest.fileName)).existsSync(),
+          isFalse,
+        );
+        expect(ownSkill.existsSync(), isTrue);
+      });
+
+      // Starts the CLI from source three times.
+      test('KIMI_CODE_HOME leaves the skills in ~/.kimi-code alone', () async {
+        await install();
+        final relocated = p.join(home.path, '.config', 'kimi-code');
+        await install(kimiCodeHome: relocated);
+
+        final result = await runSkills(
+          ['remove', '--global', '--agent', 'kimi', '--force'],
+          kimiCodeHome: relocated,
+        );
+        removeManifestTrackedInstalls(
+          home: home.path,
+          projectRoot: workDir,
+          environment: {'KIMI_CODE_HOME': relocated},
+        );
+
+        expect(result.exitCode, 0, reason: '${result.stdout}');
+        expect(
+          Directory(p.join(relocated, 'skills', skill.name)).existsSync(),
+          isFalse,
+        );
+        expect(
+          File(p.join(skills, skill.name, 'SKILL.md')).existsSync(),
+          isTrue,
+        );
+      }, timeout: const Timeout.factor(2));
+    });
 
     test('prints the updated skill names after the progress lines', () async {
       seedManifest({

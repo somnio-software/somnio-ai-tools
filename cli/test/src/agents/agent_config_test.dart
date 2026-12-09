@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:somnio/src/agents/agent_config.dart';
+import 'package:somnio/src/agents/agent_registry.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -467,6 +471,147 @@ void main() {
         installPath: '{home}/.empty',
       );
       expect(agent.modelTiers, isEmpty);
+    });
+  });
+
+  group('AgentConfig.resolvedScopedInstallPath at project scope', () {
+    late String repo;
+    late String nested;
+
+    setUp(() {
+      final tmp = Directory.systemTemp.createTempSync('somnio_git_root_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      // Resolved so the expected paths match however the walk spells them
+      // (macOS keeps the system temp dir behind a /var symlink).
+      repo = tmp.resolveSymbolicLinksSync();
+      nested = p.join(repo, 'a', 'b');
+      Directory(nested).createSync(recursive: true);
+    });
+
+    String project(String id) =>
+        AgentRegistry.findById(id)!.resolvedScopedInstallPath(
+          scope: InstallScope.project,
+          home: '/home/user',
+          projectRoot: nested,
+        );
+
+    for (final (kind, makeGit) in <(String, void Function(String))>[
+      ('directory', (path) => Directory(path).createSync()),
+      ('worktree file', (path) => File(path).writeAsStringSync('gitdir: x')),
+    ]) {
+      test('kimi anchors at the repo root above a subfolder (.git $kind)', () {
+        makeGit(p.join(repo, '.git'));
+        expect(project('kimi'), p.join(repo, '.kimi-code', 'skills'));
+      });
+    }
+
+    test('kimi anchors at the given folder when no ancestor has .git', () {
+      final ancestorWithGit = [
+        for (var dir = repo; dir != p.dirname(dir); dir = p.dirname(dir)) dir,
+      ].where((dir) =>
+          FileSystemEntity.typeSync(p.join(dir, '.git')) !=
+          FileSystemEntityType.notFound);
+      if (ancestorWithGit.isNotEmpty) {
+        markTestSkipped('system temp dir sits inside a git checkout: '
+            '${ancestorWithGit.first}');
+        return;
+      }
+      expect(project('kimi'), p.join(nested, '.kimi-code', 'skills'));
+    });
+
+    group('when the git root is the home folder', () {
+      String project({required String home}) =>
+          AgentRegistry.findById('kimi')!.resolvedScopedInstallPath(
+            scope: InstallScope.project,
+            home: home,
+            projectRoot: nested,
+          );
+
+      test('kimi stays at the given folder, not the global one', () {
+        Directory(p.join(repo, '.git')).createSync();
+        expect(project(home: repo), p.join(nested, '.kimi-code', 'skills'));
+      });
+
+      test('kimi compares directories, not their spelling', () {
+        // macOS reaches /Users/x also as /System/Volumes/Data/Users/x, a
+        // spelling path resolution leaves alone; needs a folder under /Users.
+        const firmlink = '/System/Volumes/Data';
+        final underUsers = Directory.current.path.startsWith('/Users/');
+        if (!underUsers || !Directory(p.join(firmlink, 'Users')).existsSync()) {
+          markTestSkipped('no $firmlink spelling of the working directory');
+          return;
+        }
+        final root = Directory.current.createTempSync('git_root_firmlink_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        Directory(p.join(root.path, '.git')).createSync();
+        final child = Directory(p.join(root.path, 'a'))..createSync();
+
+        final path = AgentRegistry.findById('kimi')!.resolvedScopedInstallPath(
+          scope: InstallScope.project,
+          home: '$firmlink${root.path}',
+          projectRoot: child.path,
+        );
+
+        expect(path, p.join(child.path, '.kimi-code', 'skills'));
+      });
+
+      test('kimi sees through a home that is a symlink to the git root', () {
+        Directory(p.join(repo, '.git')).createSync();
+        final link =
+            p.join(Directory(p.dirname(repo)).path, '${p.basename(repo)}_link');
+        Link(link).createSync(repo);
+        addTearDown(() => Link(link).deleteSync());
+
+        expect(project(home: link), p.join(nested, '.kimi-code', 'skills'));
+      });
+
+      test('kimi resolves a home spelled through a link and ..', () {
+        Directory(p.join(repo, '.git')).createSync();
+        final link = p.join(p.dirname(repo), '${p.basename(repo)}_child');
+        Link(link).createSync(p.join(repo, 'a'));
+        addTearDown(() => Link(link).deleteSync());
+
+        expect(
+          project(home: '$link/..'),
+          p.join(nested, '.kimi-code', 'skills'),
+        );
+      });
+
+      test('kimi still anchors at a repo nested under home', () {
+        Directory(p.join(repo, '.git')).createSync();
+        Directory(p.join(repo, 'a', '.git')).createSync();
+        expect(
+          project(home: repo),
+          p.join(repo, 'a', '.kimi-code', 'skills'),
+        );
+      });
+
+      test('the rules folder follows the same anchor', () {
+        Directory(p.join(repo, '.git')).createSync();
+        final kimi = AgentRegistry.findById('kimi')!;
+        expect(
+          kimi.resolvedScopedExecutionRulesPath(
+            scope: InstallScope.project,
+            home: repo,
+            projectRoot: nested,
+          ),
+          startsWith(nested),
+        );
+      });
+
+      test('resolvedProjectInstallPaths gets the same answer', () {
+        Directory(p.join(repo, '.git')).createSync();
+        expect(
+          AgentRegistry.findById('kimi')!
+              .resolvedProjectInstallPaths(projectRoot: nested, home: repo),
+          [p.join(nested, '.kimi-code', 'skills')],
+        );
+      });
+    });
+
+    test('agents without the flag stay at the given folder inside a repo', () {
+      Directory(p.join(repo, '.git')).createSync();
+      expect(project('claude'), p.join(nested, '.claude', 'skills'));
     });
   });
 }

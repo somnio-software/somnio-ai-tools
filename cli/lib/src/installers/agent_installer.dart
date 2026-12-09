@@ -42,7 +42,8 @@ class AgentInstaller extends Installer {
   /// interactive install) keep today's behavior unchanged.
   final InstallScope scope;
 
-  /// Root directory [InstallScope.project] re-anchors `{home}` at. Defaults
+  /// Root directory [InstallScope.project] re-anchors `{home}` at (its git
+  /// root with [AgentConfig.projectInstallAtGitRoot]). Defaults
   /// to the current working directory so callers that don't pass it get the
   /// natural "wherever the CLI was invoked" answer.
   final String projectRoot;
@@ -105,7 +106,8 @@ class AgentInstaller extends Installer {
   /// skills. A symlink to anywhere else (a dotfiles folder) is still
   /// [agent]'s own.
   ///
-  /// Project folders are those under [projectRoot] only, and are not
+  /// Project folders are those under [projectRoot] (or its git root, for an
+  /// agent with [AgentConfig.projectInstallAtGitRoot]) only, and are not
   /// checked when [projectRoot] is itself inside a legacy folder, where
   /// every one of them would be.
   static String? ownLegacyInstallDir(
@@ -206,7 +208,7 @@ class AgentInstaller extends Installer {
         if (agent.supportsProjectScope)
           agent.resolvedScopedInstallPath(
             scope: InstallScope.project,
-            home: projectRoot,
+            home: home,
             projectRoot: projectRoot,
           ),
         if (ownLegacyInstallDir(
@@ -288,9 +290,12 @@ class AgentInstaller extends Installer {
   /// skill of the same name in a folder the agent documents (OpenCode's
   /// `~/.config/opencode/skills`), which pruning would replace.
   ///
-  /// Only for an agent that moved its global folder (it has a
-  /// `legacyInstallPath`): the folder it moved to is shared with other
-  /// tools, while one that was always Somnio's own is replaced as before.
+  /// In every scope for an agent that installs only with a manifest
+  /// ([AgentConfig.installsOnlyWithManifest]), whose project folder can be its
+  /// global one. Otherwise only in the global scope of an agent that moved its
+  /// global folder (it has a `legacyInstallPath`), since the folder it moved to
+  /// is shared with other tools. Anywhere else a directory of that name is
+  /// replaced as before.
   ///
   /// [written] maps each path relative to [_installDir] to the content this
   /// run would write for the skill. A directory that holds nothing but
@@ -309,8 +314,9 @@ class AgentInstaller extends Installer {
   ) {
     if (agentConfig.installFormat != InstallFormat.skillDir ||
         !recordManifest ||
-        scope != InstallScope.global ||
-        agentConfig.legacyInstallPath == null ||
+        (!agentConfig.installsOnlyWithManifest &&
+            (scope != InstallScope.global ||
+                agentConfig.legacyInstallPath == null)) ||
         manifest.entryFor(skill) != null) {
       return false;
     }
@@ -380,7 +386,7 @@ class AgentInstaller extends Installer {
 
   void _logProtectedRefusal(String baseDir) => logger.err(
         '  ${agentConfig.displayName}: $baseDir is really a protected '
-        "folder (another Claude Code account's config), so nothing was "
+        "folder (another profile's config), so nothing was "
         'installed.',
       );
 

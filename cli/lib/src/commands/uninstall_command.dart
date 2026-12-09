@@ -553,8 +553,10 @@ List<String> _manifestDirs(
               case final dir?)
             dir,
         ],
-      InstallScope.project =>
-        agent.resolvedProjectInstallPaths(projectRoot: projectRoot),
+      InstallScope.project => agent.resolvedProjectInstallPaths(
+          projectRoot: projectRoot,
+          home: home,
+        ),
     };
 
 /// The rules folders the `rules` entries of the manifest in [installDir]
@@ -687,7 +689,9 @@ bool _removeWorkflowInstall(
 /// when it looks like a Somnio install (see [_legacyKeepReason]), which a
 /// directory can only do in the default folder of an agent with
 /// [AgentConfig.hasPreManifestSkillDirs], under a Somnio skill's exact name;
-/// anything else is kept and reported to [onWarning]. Links are never followed.
+/// anything else is kept and reported to [onWarning]. An agent with
+/// [AgentConfig.installsOnlyWithManifest] has every such entry kept and
+/// reported, files and links too. Links are never followed.
 bool _removeGenericInstall(
   AgentConfig agent,
   String home,
@@ -732,16 +736,18 @@ bool _removeGenericInstall(
           : InstalledSkillNames.matches(agent, name);
       if (!named) continue;
 
-      final keepReason = _legacyKeepReason(
-        entity,
-        location,
-        name,
-        markdownLayout: markdownLayout,
-        exactName: InstalledSkillNames.basenamesFor(agent).contains(name),
-        preManifestDirs: agent.hasPreManifestSkillDirs &&
-            realPathOf(location) ==
-                realPathOf(agent.resolvedInstallPath(home: home)),
-      );
+      final keepReason = agent.installsOnlyWithManifest
+          ? _unrecordedKeepReason
+          : _legacyKeepReason(
+              entity,
+              location,
+              name,
+              markdownLayout: markdownLayout,
+              exactName: InstalledSkillNames.basenamesFor(agent).contains(name),
+              preManifestDirs: agent.hasPreManifestSkillDirs &&
+                  realPathOf(location) ==
+                      realPathOf(agent.resolvedInstallPath(home: home)),
+            );
       if (keepReason != null) {
         onWarning?.call('Kept ${entity.path}: $keepReason.');
         continue;
@@ -765,6 +771,10 @@ bool _removeGenericInstall(
   );
   return removed;
 }
+
+const _unrecordedKeepReason =
+    'no manifest records it, so it is treated as your own; delete it by hand '
+    'if Somnio installed it';
 
 /// Whether [location] has a `.somnio-skills.json` manifest.
 bool _hasManifest(String location) =>
@@ -810,10 +820,7 @@ String? _legacyKeepReason(
         : 'it is a symlink to $target, outside $location';
   }
   if (entity is Directory) {
-    if (!preManifestDirs) {
-      return 'no manifest records it, so it is treated as your own; delete it '
-          'by hand if Somnio installed it';
-    }
+    if (!preManifestDirs) return _unrecordedKeepReason;
     if (!exactName) {
       return 'only a Somnio skill\'s exact name counts here, and no release '
           'installed a skill named $name';
