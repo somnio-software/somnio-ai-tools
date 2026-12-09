@@ -245,7 +245,8 @@ It has:
 
 and these lists, an empty one left out:
 
-- uploaded, each with its Drive link. A file with a `> ⚠️` line is marked ⚠️, followed by its notes;
+- uploaded, each with its Drive link (in a dry run: "would be uploaded", without links). A file with a
+  `> ⚠️` line is marked ⚠️, followed by its notes;
 - skipped, each with its `SKIP` line: "no changes since `<sha12>` (report of `<date>`)";
 - ⚠️ not compared, each previous report step 3 could not read;
 - rejected, each with its reasons from step 6;
@@ -306,8 +307,8 @@ shows: that report fails step 6 until noted, and the message marks it ⚠️.
 2. Update the routine with `DRY RUN` and the prompt above, run it once by hand, and check its log: the
    pin loaded, the config, each tool's line, the previous reports read, each audit's report, its notes
    and its check. Since the run started, no new file may be in `drive_folder` and no message in
-   `slack_channel`, unless the run was incomplete: then its one ⚠️ DRY RUN message. List anything the
-   old prompt did that this file does not, without Drive IDs, channels or secrets, in the pull request
-   that adds it here.
+   `slack_channel`, unless the run was incomplete or stopped at step 1: then its one message
+   (⚠️ DRY RUN, or step 1's errors). List anything the old prompt did that this file does not, without
+   Drive IDs, channels or secrets, in the pull request that adds it here.
 3. Update the routine to the prompt without `DRY RUN`, and read it back (`RemoteTrigger get`). Do it
    before the next scheduled run.

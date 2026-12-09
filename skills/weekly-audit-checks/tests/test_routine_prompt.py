@@ -53,6 +53,9 @@ class TestSkillText(unittest.TestCase):  # CLOS-472: the steps are instructions;
         self.assert_says("incomplete, <N> of <M> audits")
         self.assert_says("unless the run is incomplete")
 
+    def test_a_dry_run_lists_what_would_be_uploaded_without_links(self):
+        self.assert_says('(in a dry run: "would be uploaded", without links)')
+
 
 if __name__ == "__main__":
     unittest.main()
