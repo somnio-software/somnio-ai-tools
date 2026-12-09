@@ -133,6 +133,20 @@ void main() {
       lastRule: 'best-practices-generator',
       mandatoryRules: [],
     ),
+    // 13: nestjs's shape with module-interfaces-analysis in slot B and no
+    // security step (security-audit owns that).
+    'terraform-health-audit': _SkillExpectation(
+      stepCount: 13,
+      firstRule: 'tool-installer',
+      lastRule: 'report-generator',
+      mandatoryRules: [],
+    ),
+    'terraform-best-practices': _SkillExpectation(
+      stepCount: 8,
+      firstRule: 'module-design',
+      lastRule: 'best-practices-generator',
+      mandatoryRules: [],
+    ),
   };
 
   for (final entry in expectations.entries) {
@@ -233,6 +247,29 @@ void main() {
       }
     });
   }
+
+  // `mandatoryRules: []` above only checks listed rules; Terraform must have
+  // no MANDATORY step at all (a missing terraform binary must not abort the
+  // run) and every step needs a model tier from its `{model: ...}` token.
+  for (final skillName in [
+    'terraform-health-audit',
+    'terraform-best-practices'
+  ]) {
+    test('$skillName: no step is MANDATORY and every step has a model', () {
+      final steps = parser.parse(loader.loadPlan(
+        SkillRegistry.findByName(skillName)!,
+      ));
+      expect(
+        steps.where((s) => s.isMandatory).map((s) => s.ruleName),
+        isEmpty,
+      );
+      expect(
+        steps.where((s) => s.model == null).map((s) => s.ruleName),
+        isEmpty,
+        reason: '$skillName: a step lost its {model: ...} token',
+      );
+    });
+  }
 }
 
 /// Skills that ship the AI Harness & Adoption rubric (spec.md §4).
@@ -243,6 +280,7 @@ const _harnessAuditSkills = {
   'nextjs-health-audit',
   'python-health-audit',
   'react-health-audit',
+  'terraform-health-audit',
 };
 
 class _SkillExpectation {

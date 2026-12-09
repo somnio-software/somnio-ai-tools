@@ -297,6 +297,36 @@ class SkillRegistry {
       agentsDirectory: 'skills/nextjs-security-audit/agents',
     ),
     SkillBundle(
+      id: 'terraform_health',
+      name: 'terraform-health-audit',
+      aliases: ['somnio-th', 'th'],
+      displayName: 'Terraform Project Health Audit',
+      description: 'Terraform/OpenTofu repo health audit, static, scored '
+          "report. Triggers: 'terraform audit', 'terraform health', "
+          "'iac audit', 'opentofu audit'.",
+      planRelativePath: 'skills/terraform-health-audit/SKILL.md',
+      rulesDirectory: 'skills/terraform-health-audit/references',
+      workflowPath:
+          'skills/terraform-health-audit/.agent/workflows/terraform_health_audit.md',
+      templatePath: 'skills/terraform-health-audit/assets/report-template.md',
+      agentsDirectory: 'skills/terraform-health-audit/agents',
+    ),
+    SkillBundle(
+      id: 'terraform_plan',
+      name: 'terraform-best-practices',
+      aliases: ['somnio-tp', 'tp'],
+      displayName: 'Terraform Best Practices Check',
+      description: 'Terraform/OpenTofu code quality audit (HashiCorp style). '
+          "Triggers: 'terraform best practices', 'terraform module "
+          "review', 'iac code review'.",
+      planRelativePath: 'skills/terraform-best-practices/SKILL.md',
+      rulesDirectory: 'skills/terraform-best-practices/references',
+      workflowPath:
+          'skills/terraform-best-practices/.agent/workflows/terraform_best_practices.md',
+      templatePath: 'skills/terraform-best-practices/assets/report-template.md',
+      agentsDirectory: 'skills/terraform-best-practices/agents',
+    ),
+    SkillBundle(
       id: 'security_audit',
       name: 'security-audit',
       aliases: ['somnio-sa', 'sa'],
