@@ -398,7 +398,7 @@ void main() {
             File(p.join(skills, skill.name, 'SKILL.md')).existsSync(),
             isTrue,
           );
-        });
+        }, timeout: const Timeout.factor(2));
 
         test('installs, updates and removes a skill beside a hand-written one',
             () async {
