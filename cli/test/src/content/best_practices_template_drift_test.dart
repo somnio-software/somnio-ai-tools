@@ -27,6 +27,7 @@ const _stacks = [
   'nestjs',
   'dotnet',
   'nextjs',
+  'terraform',
 ];
 
 /// Expected total numbered-section count per stack, read from the real
@@ -40,6 +41,7 @@ const _expectedSectionCount = <String, int>{
   'nestjs': 9,
   'dotnet': 10,
   'nextjs': 11,
+  'terraform': 11,
 };
 
 /// Expected titles of the stack-variable scored sections, in order, between
@@ -104,6 +106,15 @@ const _expectedScoredSections = <String, List<String>>{
     'Rendering Performance',
     'Testing Quality',
     'TypeScript Standards',
+  ],
+  'terraform': [
+    'Module Design & Composition',
+    'Variables & Outputs',
+    'Naming & Code Style',
+    'Version Constraints',
+    'State & Environment Separation',
+    'Testing Quality',
+    'Documentation',
   ],
 };
 
@@ -172,6 +183,15 @@ const _expectedWeights = <String, Map<String, double>>{
     'Rendering Performance': 10,
     'Testing Quality': 10,
     'TypeScript Standards': 10,
+  },
+  'terraform': {
+    'Module Design & Composition': 20,
+    'Variables & Outputs': 20,
+    'Naming & Code Style': 10,
+    'Version Constraints': 15,
+    'State & Environment Separation': 15,
+    'Testing Quality': 10,
+    'Documentation': 10,
   },
 };
 
