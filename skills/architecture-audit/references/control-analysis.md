@@ -133,8 +133,11 @@ held or tolerated by the check:
   also when another violation has gone and the count stays the same (a
   new violation that takes the place of a removed one is growth). An entry
   per violation, in the unit named below, holds each one: a new violation
-  has no entry and fails. A total, a count per key, and an entry per module
-  pair or per file (where a new import inside a listed key passes) do not:
+  has no entry and fails. So does an entry per finer key that every new
+  violation must add (a file and package for an R8 pair, a module-to-module
+  edge for an R2 cycle). A total, a count per key that spans several
+  violations, and a key coarser than the unit (a source-and-target module
+  pair, or a file, where a new import inside a listed key passes) do not:
   a count cannot tell a swap from no change, and K3 treats that as the
   limit of a count baseline, not as growth to forgive. K3 scores a
   baseline that misses growth 2, not 5;
@@ -144,9 +147,10 @@ held or tolerated by the check:
 For this section a violation is a file-level site, whatever the class,
 except R2, where it is one cycle in `cyclesAllEdges`, and R8 containment,
 where it is one (module, package) pair, the unit I5 counts. An entry per
-such pair holds every containment violation, and a new import of a listed
-package inside a listed pair is no new violation; an entry per module, or
-per file, does not hold it, since a new package passes.
+such pair (or per file and package) holds every containment violation, and
+a new import of a listed package inside a listed pair is no new violation;
+an entry per module, or per file alone, does not hold it, since a new
+package passes.
 When no enforced or partial class has existing violations inside its
 covered modules, write "none to hold": K3 is then not applicable.
 

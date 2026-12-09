@@ -1019,6 +1019,13 @@ class RootPlacement(Case):
         self.assertEqual(mixed['indexFiles'], [{'file': 'app/__init__.py', 'module': 'root', 'directory': 'app',
                                                 'rootFiles': 0, 'otherFiles': 2}])
 
+    def test_an_index_file_at_the_repository_root_reports_directory_dot(self):
+        mixed, _, _ = self.placement(['__init__.py', 'main.py'],
+                                     [('root', 'root', 'no', '__init__.py', '-'),
+                                      ('root', 'root', 'no', 'main.py', '-')])
+        self.assertEqual(mixed['indexFiles'], [{'file': '__init__.py', 'module': 'root', 'directory': '.',
+                                                'rootFiles': 1, 'otherFiles': 0}])
+
     def test_names_that_only_start_with_index_still_count(self):
         files = ['web/main.ts', 'web/app.ts', 'web/index_page.ts', 'lib/a.dart', 'lib/b.dart', 'lib/indexer.dart']
         mixed, _, _ = self.placement(files, [('root', 'root', 'no', 'web/main.ts', '-'),
