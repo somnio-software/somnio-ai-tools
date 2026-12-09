@@ -21,6 +21,7 @@ import '../runner/run_config.dart';
 import '../runner/step_executor.dart';
 import '../runner/template_version.dart';
 import '../utils/command_helpers.dart';
+import '../utils/follow_up_prompt.dart';
 import '../utils/platform_utils.dart';
 import '../utils/prompts.dart';
 import '../utils/repo_name.dart';
@@ -273,7 +274,7 @@ class RunCommand extends Command<int> {
         CommandHelpers.printNoAgentsError(_logger);
         return ExitCode.software.code;
       }
-      if (available.length == 1) {
+      if (available.length == 1 || !Prompts.isInteractive) {
         agent = available.first;
       } else {
         // Interactive selection
@@ -314,6 +315,8 @@ class RunCommand extends Command<int> {
         return ExitCode.usage.code;
       }
       model = modelFlag;
+    } else if (agent.models.isNotEmpty && !Prompts.isInteractive) {
+      model = agent.models.first;
     } else if (agent.models.isNotEmpty) {
       final choices = agent.models;
       _logger.info('');
@@ -406,19 +409,12 @@ class RunCommand extends Command<int> {
       if (securityBundle != null) followUpBundles.add(securityBundle);
 
       if (followUpBundles.isNotEmpty) {
-        _logger.info('');
-        _logger.info(
-          'Would you like to run Best Practices Check and Security Audit? '
-          '(somnio run ${followUpBundles.map(_codeFromBundle).join(", ")})',
+        final runFollowUps = confirmFollowUp(
+          _logger,
+          codes: followUpBundles.map(_codeFromBundle).toList(),
+          interactive: Prompts.isInteractive,
         );
-        final answer = _logger
-            .prompt(
-              'Run Best Practices and Security Audit? (y/n)',
-              defaultValue: 'n',
-            )
-            .toLowerCase()
-            .trim();
-        if (answer == 'y' || answer == 'yes') {
+        if (runFollowUps) {
           for (final followUp in followUpBundles) {
             _logger.info('');
             final followUpResult = await _executeBundle(
