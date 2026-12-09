@@ -293,12 +293,13 @@ class TestClockifyUtc(HelperTestCase):
         env = {"PYTHONPATH": str(fake)}
         probe = _run_clockify_py(
             "import sys\n"
-            "from zoneinfo import ZoneInfo\n"
+            "from zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n"
             "try:\n"
             "    ZoneInfo('Europe')\n"
             "except OSError:\n"
             "    sys.exit(0)\n"
-            "except Exception:\n"
+            "except ZoneInfoNotFoundError as e:\n"
+            "    print(type(e).__name__, file=sys.stderr)\n"
             "    sys.exit(3)\n"
             "sys.exit(4)\n",
             {**self.env, **env},
