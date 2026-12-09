@@ -435,7 +435,7 @@ Run a Next.js security audit on this project.
 
 Static Terraform / OpenTofu repository health audit in the unified health-audit format. Scores tech stack and version pinning, architecture (root vs reusable modules, environment separation), state and backend configuration, module interfaces, testing, code quality (`fmt`, `validate`, TFLint), documentation, CI/CD for plan and apply, and AI harness. Generic and cloud-agnostic; the HashiCorp style guide is the reference. Terragrunt is out of scope.
 
-Static only: it never runs `plan`, `apply`, `state` or `terraform test`, and never reads remote state. `fmt`, `init -backend=false` and `validate` run through a bundled runner on a temporary copy of the repository, with cloud credentials, git credential helpers, SSH keys and instance metadata cut off; `init` may still download public providers and modules. Missing tools (Terraform or OpenTofu, TFLint) are reported, never installed. Security is not scored: run the [Security Audit](#security-audit) (`sa`), which scans `.tf` files with `trivy config`.
+Static only: it never runs `plan`, `apply`, `state` or `terraform test`, and never reads remote state. `fmt`, `init -backend=false` and `validate` run through a bundled runner on a temporary copy of the repository, with cloud credentials, git credential helpers, SSH keys and instance metadata cut off; `init` may still download public providers and modules. Missing tools (Terraform or OpenTofu, TFLint) are reported, never installed. Security is not scored: run the [Security Audit](#security-audit) (`sa`), which scans tracked `.tf` files with `trivy config`. Known gap: the Security Audit detects infrastructure code with `git ls-files '*.tf'` only, so a repository whose Terraform lives in `*.tofu` or `*.tf.json` files is reported there as not applicable.
 
 **Use when:**
 - Measuring a Terraform repository the same way as an application repository
@@ -454,7 +454,7 @@ Run a Terraform health audit on this repository.
 
 **Aliases:** `tp`, `somnio-tp`
 
-Code-level Terraform / OpenTofu review against the HashiCorp style guide and module structure guidance: module design and composition, variables and outputs, naming and code style, version constraints, state and environment separation, testing and documentation. Reads code only; runs no tool.
+Code-level Terraform / OpenTofu review against the HashiCorp style guide and module structure guidance: module design and composition, variables and outputs, naming and code style, version constraints, state and environment separation, testing and documentation. Reads code only; runs no tool. Security is out of scope; the [Security Audit](#security-audit) detects only tracked `*.tf` files, so `*.tofu` and `*.tf.json` code is not covered there.
 
 **Use when:**
 - Reviewing a module library or a new root module

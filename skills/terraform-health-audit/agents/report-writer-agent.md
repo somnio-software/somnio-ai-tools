@@ -103,7 +103,7 @@ Perform cross-section narrative reconciliation before writing:
 
 - If Testing score < 70: note in Code Quality Key Findings that quality claims carry higher uncertainty without adequate test coverage.
 - If Architecture score < 70: note in State Management and Module Interfaces recommendations that structural concerns (a giant root, shared environments) may exacerbate state and interface findings.
-- If CI/CD score < 70: note in Testing Key Findings whether coverage thresholds are enforced by automation.
+- If CI/CD score < 70: note in Testing Key Findings whether tests run in CI.
 
 This is the only step where cross-artifact correlation appears in the narrative.
 

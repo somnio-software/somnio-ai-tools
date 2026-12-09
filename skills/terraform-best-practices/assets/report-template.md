@@ -315,7 +315,7 @@
 
 **Backend and Environment Files Analyzed:**
 - `[path/to/backend.tf]`
-- `[path/to/envs/prod/terraform.tfvars]`
+- `[path/to/envs/prod/main.tf]`
 
 **Test and Example Files Analyzed:**
 - `[path/to/tests/main.tftest.hcl]`

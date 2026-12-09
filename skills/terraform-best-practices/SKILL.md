@@ -47,7 +47,7 @@ You are a master at:
 - **Static Only**: Read code only. Never run `terraform init`, `plan`,
   `apply`, `test` or any command that touches providers, state or a backend
 - **Scope**: Security review (secrets, IAM, encryption, exposure) is out of
-  scope; point to the `security-audit` skill instead. Terragrunt is out of scope.
+  scope; point to the `security-audit` skill instead (it detects only tracked `*.tf` files, so `*.tofu` and `*.tf.json` code is not covered there). Terragrunt is out of scope.
   OpenTofu code is audited by the same rules
 - **No Assumptions**: If something cannot be proven by code evidence,
   write "Unknown" and specify what would prove it

@@ -319,7 +319,7 @@ mkdir -p reports
 # Save report content to ./reports/<YYYY-MM-DD>-<project>-terraform-health-audit.md
 ```
 
-**Note**: For security analysis, run the standalone Security Audit (`/somnio:security-audit`, `somnio run sa`).
+**Note**: For security analysis, run the standalone Security Audit (`/somnio:security-audit`, `somnio run sa`). Known gap: the Security Audit detects infrastructure code with `git ls-files '*.tf'` only, so a repository whose Terraform lives in `*.tofu` or `*.tf.json` files is reported there as not applicable.
 
 ## Execution Summary
 
