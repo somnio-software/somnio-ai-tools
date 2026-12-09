@@ -23,7 +23,7 @@ EXECUTION STEPS:
 
 2. Read the `key=value` lines it prints:
    - `terraform`, `tofu`, `tflint`, `terraform_docs`: a path, `NOT_INSTALLED`,
-     or `NOT_RUN:<manager>` (a version-manager shim or managed install; not executed by design)
+     or `NOT_RUN:<manager>` (a version-manager shim or managed install recognised by its default path layout; not executed by design. A manager with a relocated data directory, for example `ASDF_DATA_DIR`, may not be recognised and then runs as a plain binary)
    - `terraform_version`, `tofu_version`, `tflint_version`,
      `terraform_docs_version`: the reported versions (always `unknown` for terraform-docs, which is never executed)
    - `engine`: `terraform`, `tofu` or `none`

@@ -39,8 +39,8 @@ ANALYSIS TARGETS:
 2.  **Remote State and Locking** (HashiCorp, Somnio recommendation for locking):
     *   State is stored remotely. Somnio recommendation: the chosen backend
         supports state locking (for example an S3 backend with `use_lockfile`
-        (available from Terraform 1.10; recommend it only when the pinned
-        `required_version` allows it) or a lock table, an `azurerm` or `gcs` backend, or `remote`/`cloud`).
+        (experimental in Terraform 1.10, GA in 1.11; recommend it only when
+        the pinned `required_version` allows it, and mention the experimental status for 1.10) or a lock table, an `azurerm` or `gcs` backend, or `remote`/`cloud`).
         Report "Unknown" when the backend is configured only at init time.
 
 3.  **Environment Separation** (HashiCorp):

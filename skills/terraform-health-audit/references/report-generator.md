@@ -99,7 +99,7 @@ Score: [Score]/100 ([Label])
 
 Section 7 (Testing) EXCEPTION: MUST include the canonical coverage
 fields between Score and Key Findings — "Code Coverage:" (with its
-multi-dimension/monorepo/no-tool fallback sub-lines) and "Coverage
+sub-lines as the template shows) and "Coverage
 Breakdown:" — exactly as shown in assets/report-template.md. Extract
 the values from the Testing analysis artifact (no coverage tool exists for Terraform: use the fallback `Not measured (no coverage tool detected/configured)`). Do NOT restate the
 coverage percentage anywhere else in the section (Counts & Metrics

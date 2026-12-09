@@ -118,7 +118,7 @@ You are a master at:
 **Goal**: Evaluate native tests, examples and validation coverage.
 **Rule**: Read and follow the instructions in `references/testing-quality.md`
 **Focus Areas**:
-- `terraform test` (`.tftest.hcl`) files
+- `terraform test` (`.tftest.hcl`, `.tftest.json`, `.tofutest.hcl`, `.tofutest.json`) files
 - Plan-mode runs and provider mocks
 - Examples that exercise the module
 - Tests for `validation` blocks

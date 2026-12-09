@@ -195,7 +195,7 @@ in the Appendix bands — never `/10` anywhere in a `/100` template.
 with bands `Strong (9–10) · Fair (7–8) · Weak (0–6)` (confirmed via `git diff` against
 `skills/flutter-best-practices/assets/report-template.md`, `references/best-practices-generator.md`
 and `references/best-practices-format-enforcer.md`). It is now `/100` with the same
-`Strong (85–100) · Fair (70–84) · Weak (0–69)` bands as the other five skills. **This is an
+`Strong (85–100) · Fair (70–84) · Weak (0–69)` bands as the other eight skills. **This is an
 intentional, documented break in comparability: a flutter best-practices report generated before
 this change cannot be compared numerically to one generated after it.** Do not average, chart or
 trend a pre-migration flutter score against a post-migration one.
@@ -284,7 +284,7 @@ happened once — read this before adding, removing or renaming any section.
 On the `somnio run` path the model is fed `references/best-practices-generator.md`,
 and it follows **that** file's `## REPORT SECTIONS` list. The template is a layout
 reference; the generator is the instruction. When the `Appendix: Scoring Methodology`
-block was added to all nine templates but the generators' section lists were left
+block was added to all six templates but the generators' section lists were left
 ending at `Evidence Index`, a real run produced a report with **no appendix at all** —
 and, having nowhere sanctioned to put the weights, the model added a `Weight` column
 to the Score Breakdown table instead, violating [C6](#8-hard-constraints). Neither

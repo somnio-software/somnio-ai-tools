@@ -37,10 +37,13 @@ ANALYSIS TARGETS:
     *   Optional variables provide a sensible `default`.
     *   Required variables have no default.
     *   Expose a variable only if its value will change between deployments;
-        overuse of variables harms readability. Flag variables that no caller
-        (`module` block) ever overrides and that merely mirror a literal. Judge
-        tfvars only by file name; never read `*.tfvars`, `*.tfvars.json` or
-        `.env*` contents, which may hold secrets.
+        overuse of variables harms readability. Apply the "never overridden"
+        check to child modules only: flag a variable that no caller (`module`
+        block) ever overrides and that merely mirrors a literal. A root module
+        has no module caller and its tfvars contents are never read (they may
+        hold secrets), so mark a root variable Unknown when any `*.tfvars` or
+        `*.tfvars.json` file exists, and do not flag it. Judge tfvars only by
+        file name; never read `*.tfvars`, `*.tfvars.json` or `.env*` contents.
 
 4.  **Validation** (HashiCorp):
     *   `validation` blocks are used only for uniquely restrictive requirements,

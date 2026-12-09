@@ -28,7 +28,7 @@ CHECKS:
 | # | Check | Tool-free | How to verify |
 |---|-------|-----------|---------------|
 | 1 | Engine and version identified | no | runner `tools` output: `engine`, `*_version`; `NOT_INSTALLED` means not run |
-| 2 | `required_version` set per root and module | yes | `find <dir> -type f \( -name '*.tf' -o -name '*.tf.json' -o -name '*.tofu' -o -name '*.tofu.json' \) -not -path '*/.terraform/*' -not -path '*/.terragrunt-cache/*' -exec grep -l required_version {} +\` (file names only), then read the `terraform` block of those files; roots without it are findings; a bare `>= 1.0` with no upper bound is acceptable for modules, roots should pin a range |
+| 2 | `required_version` set per root and module | yes | `find <dir> -type f \( -name '*.tf' -o -name '*.tf.json' -o -name '*.tofu' -o -name '*.tofu.json' \) -not -path '*/.terraform/*' -not -path '*/.terragrunt-cache/*' -exec grep -l required_version {} +` (file names only), then read the `terraform` block of those files; roots without it are findings; a bare `>= 1.0` with no upper bound is acceptable for modules, roots should pin a range |
 | 3 | `required_providers` with `source` and `version` | yes | every provider used has an entry with `source` and a version constraint; providers used implicitly (resource prefixes with no entry) are findings |
 | 4 | `.terraform.lock.hcl` committed for every root | yes | `git ls-files` for the lock file per root; report `N/M roots` (child modules do not need one) |
 | 5 | Module sources pinned | yes | registry sources have `version`; git sources have `?ref=<tag or sha>`; local paths are fine; an unpinned git source or a registry module with no `version` is a finding; `?ref=main` and branch names are floating |

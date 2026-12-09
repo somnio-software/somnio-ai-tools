@@ -236,7 +236,7 @@ pull request, gated apply, saved plan reuse and engine pinning.
 
 ## Step 6. Testing Infrastructure
 
-Goal: Find and classify test files statically (`.tftest.hcl`, Terratest,
+Goal: Find and classify test files statically (`.tftest.hcl`/`.tftest.json`, `.tofutest.hcl`/`.tofutest.json`, Terratest,
 examples) without executing any of them.
 
 **Rule to Execute**: Read and follow the instructions in `references/testing-analysis.md`
