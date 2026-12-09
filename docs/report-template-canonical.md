@@ -412,6 +412,14 @@ and `agents/report-writer.md`) must describe the same shape. Drift is caught by
 - Weights and the Overall Score formula live only in the unnumbered
   `## Appendix: Scoring Methodology`, placed between `## 11. Appendix: Evidence Index` and
   `## 12. Report Metadata`, so Report Metadata stays the last block.
+- An unnumbered, unscored `## Infrastructure` sits between `## 11. Appendix: Evidence Index` and
+  that appendix in every report of a repo that tracks `.tf` files, and nowhere else. Its rows, and
+  their Section 8 lines (`Source: infra`), copy the rule id, file and title of the step_07
+  artifact verbatim: the weekly triage fingerprints findings from them. `INFRA-001` is the only
+  rule id in `references/trivy.md`, the template and the generator; its title is written by
+  `references/trivy.md` and must read the same in the template's example row (the generator names
+  the rule, not the title). The two fixed rows (`| - | - | - | ...`) live in the template and must
+  read the same in the generator.
 - Severity tags are `**[HIGH]** —` (also MEDIUM, LOW). The only non-ASCII characters allowed are the
   en dash, middle dot, em dash and the emoji 🔴 🟡 🟢.
 - Bold the field label only; never bold the numeric value after `**Score:**`.

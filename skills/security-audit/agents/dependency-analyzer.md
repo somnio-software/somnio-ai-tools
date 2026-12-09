@@ -59,12 +59,13 @@ You are an expert dependency security analyst specializing in package vulnerabil
 2. **Run Native Vulnerability Audit**: Execute the appropriate package manager audit command for the detected project type. Parse results by severity (critical, high, medium, low). Pipe output through `| head -100` or `| head -50`.
 3. **Verify Lock File Integrity**: Check for the presence of lock files (package-lock.json, yarn.lock, pnpm-lock.yaml, pubspec.lock, Cargo.lock, go.sum, etc.).
 4. **Run Dependency Age Check**: Execute outdated/deprecated checks. For npm, additionally check deprecated status via `npm view <pkg> deprecated`. Categorize by semver delta.
-5. **Run Trivy Scan**: Check if Trivy is installed (`command -v trivy`). If installed, run `trivy fs . -f table 2>/dev/null | head -100`. If not installed, output NOT_INSTALLED with installation instructions.
+5. **Run Trivy Scan**: Check if Trivy is installed (`command -v trivy`). If installed, run `trivy fs . -f table 2>/dev/null | head -100`. If not installed, output NOT_INSTALLED with installation instructions. The INFRASTRUCTURE block of `references/trivy.md` runs later, in step 7.
 6. **Check Automated Security Tooling**: Look for Dependabot config, Snyk config, Renovate config, and security scanning in CI/CD workflows. Check for pre-commit hooks with security tools.
 7. **Save Outputs**: Write three separate artifacts:
    - `reports/.artifacts/security-audit/step_05_security_dependency_audit.md` (vulnerability audit results)
    - `reports/.artifacts/security-audit/step_06_security_dependency_age.md` (outdated/deprecated analysis)
    - `reports/.artifacts/security-audit/step_07_security_trivy.md` (Trivy scan results)
+   - After step_07 is saved, run the INFRASTRUCTURE block of `references/trivy.md` once, in every repository (it writes `NOT_APPLICABLE` itself when the repository tracks no `.tf` file), exactly as written, in a single Bash call from the repository root. It replaces any earlier `## INFRASTRUCTURE` part of step_07 and appends its own; do not rewrite step_07 after it. In your reply, state `TERRAFORM_FILES`, `STATIC_STATUS` (OK / NOT_INSTALLED / FAILED) and the `STATIC_ROWS` / `DECLARED_ROWS` counts.
 
 ## Detailed Instructions
 
@@ -115,6 +116,7 @@ Save three separate artifacts:
 - TRIVY STATUS: INSTALLED or NOT_INSTALLED
 - If installed: vulnerability count by severity, critical findings summary, affected packages
 - If not installed: installation instruction (brew install trivy for macOS)
+- Last: the `## INFRASTRUCTURE` section, written by the block itself in the fixed format of `references/trivy.md` (OUTPUT FORMAT item 4). `STATIC_STATUS: NOT_INSTALLED` or `FAILED` means the Terraform scan did not run; never report it as zero findings.
 
 Create the directory first: `mkdir -p reports/.artifacts/security-audit`
 

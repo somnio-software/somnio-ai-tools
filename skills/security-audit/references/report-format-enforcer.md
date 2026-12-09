@@ -14,7 +14,10 @@ If any of these checks FAIL, STOP and output an error message instead
 of the formatted report. Do NOT attempt to format an incomplete report.
 
 Required structure checks:
-1. Report must contain exactly 12 numbered sections
+1. Report must contain exactly 12 numbered sections. The unnumbered
+   `## Appendix: Scoring Methodology` is not counted, and neither is
+   the optional Infrastructure block, numbered or not
+   (`## Infrastructure`, `## 12. Infrastructure`, `## 13. Infrastructure`)
 2. Section 1 must be "Security Scoring Breakdown": a `| Area | Score |`
    table with 5 area rows + the `| **Overall Score** | **N/100 (Label)** |`
    row, followed by the `**Security Posture:**` line
@@ -37,7 +40,17 @@ Only proceed with formatting if ALL structural checks pass.
 FORMATTING RULES TO ENFORCE:
 - USE MARKDOWN SYNTAX: Ensure # headings, **bold**, *italic*,
   `code`, ```code blocks```, [links](url)
-- SECTION HEADERS: Must use "## X. Section Name" Markdown format (number + period)
+- SECTION HEADERS: Must use "## X. Section Name" Markdown format (number + period),
+  except the two unnumbered blocks, "## Infrastructure" and
+  "## Appendix: Scoring Methodology", which never carry a number
+- INFRASTRUCTURE: "## Infrastructure" is allowed and optional (present
+  only when the repo tracks .tf files). When present it sits between
+  "11. Appendix: Evidence Index" and "Appendix: Scoring Methodology", is
+  not scored, and its table rows and their Section 8 lines keep the
+  rule id, file and title exactly as written: never reword them. If the
+  report numbers it (`## 12. Infrastructure`, `## 13. Infrastructure`),
+  remove the number, and set Report Metadata back to `## 12.` if it was
+  renumbered
 - BULLET POINTS: Must use "- " prefix (dash + space)
 - NUMBERED LISTS: Must use "1. " format (number + period + space)
 - SEVERITY TAGS: Must use the template's "**[HIGH]** —", "**[MEDIUM]** —" or "**[LOW]** —" prefix
@@ -78,13 +91,14 @@ EXCLUSION LEAK DETECTION:
 - These are generator instructions that must not appear in the output
 
 VALIDATION CHECKLIST:
-- All 12 report sections present
+- All 12 numbered report sections present
 - Section order: 1. Security Scoring Breakdown,
   2. Executive Summary,
   3-7. Scored Detail Sections (dynamic order by score ascending),
   8. Consolidated Findings by Severity,
   9. Remediation Priority Matrix,
   10. Project Detection Results, 11. Appendix: Evidence Index,
+  Infrastructure (unnumbered, optional),
   Appendix: Scoring Methodology (unnumbered), 12. Report Metadata
 - Markdown formatting applied correctly throughout
 - Severity classifications use correct format
