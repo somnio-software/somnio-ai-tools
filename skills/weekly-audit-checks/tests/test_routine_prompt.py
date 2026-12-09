@@ -37,5 +37,22 @@ class TestFetchLine(unittest.TestCase):
                     self.assertEqual(bool(calls), fetched, calls)
 
 
+class TestSkillText(unittest.TestCase):  # CLOS-472: the steps are instructions; this pins their anchors
+    @classmethod
+    def setUpClass(cls):
+        with open(SKILL, encoding="utf-8") as fh:
+            cls.text = " ".join(fh.read().split())  # line wrapping cannot break an anchor
+
+    def assert_says(self, anchor):
+        self.assertTrue(anchor in self.text, f"SKILL.md lacks {anchor!r}")
+
+    def test_every_audit_runs_whatever_its_size(self):
+        self.assert_says("never a reason to skip, shorten or sample one")
+
+    def test_an_incomplete_run_posts_a_distinct_title_a_dry_run_included(self):
+        self.assert_says("incomplete, <N> of <M> audits")
+        self.assert_says("unless the run is incomplete")
+
+
 if __name__ == "__main__":
     unittest.main()
