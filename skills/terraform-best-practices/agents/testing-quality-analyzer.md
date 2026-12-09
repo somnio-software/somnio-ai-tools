@@ -6,7 +6,7 @@ description: |
   <example>
   Context: A best-practices audit is running its analysis phase.
   user: "Are our modules covered by terraform test?"
-  assistant: "I will read the standards in references/testing-quality.md, glob `*.tftest.hcl` files and `examples/`, then check `command = plan`, `mock_provider` and `expect_failures` usage without running any test, then write my findings to reports/.artifacts/terraform-best-practices/step_06_testing_quality.md."
+  assistant: "I will read the standards in references/testing-quality.md, glob `*.tftest.hcl`, `*.tftest.json`, `*.tofutest.hcl` and `*.tofutest.json` files and `examples/`, then check `command = plan`, `mock_provider` and `expect_failures` usage without running any test, then write my findings to reports/.artifacts/terraform-best-practices/step_06_testing_quality.md."
   <commentary>
   The analyzer owns exactly one reference file and writes exactly one artifact. It does not score the overall report or read sibling artifacts.
   </commentary>

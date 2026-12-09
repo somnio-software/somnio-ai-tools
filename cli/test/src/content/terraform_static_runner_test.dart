@@ -52,6 +52,7 @@ case $1 in
   fmt)
     case "$*" in *-diff*) echo '--- old/a.tf' ;; esac
     @FMT@ ;;
+  init) @INIT@ ;;
   validate) echo '{"valid":true,"error_count":0,"warning_count":0,"diagnostics":[]}' ;;
   --format) exit @LINT_EXIT@ ;;
 esac
@@ -169,6 +170,7 @@ final class _Sandbox {
     bool versionFails = false,
     int lintExit = 0,
     bool fmtUnformatted = false,
+    bool initFails = false,
   }) {
     final stub = File(p.join(dir, name))
       ..createSync(recursive: true)
@@ -180,6 +182,12 @@ final class _Sandbox {
               versionFails ? 'exit 1' : "echo 'Terraform v1.9.0'",
             )
             .replaceAll('@LINT_EXIT@', '$lintExit')
+            .replaceAll(
+              '@INIT@',
+              initFails
+                  ? "echo 'Error: Failed to download module' >&2; exit 1"
+                  : 'exit 0',
+            )
             .replaceAll(
               '@FMT@',
               switch (fmtUnformatted) {
@@ -1033,6 +1041,175 @@ void main() {
         expect(
           sandbox.calls().where((c) => c.args.first == 'validate'),
           hasLength(1),
+        );
+      }, skip: skipReason);
+    });
+
+    group('local module detection on one line', () {
+      void only(Map<String, String> files) {
+        for (final path in ['main.tf', 'modules', 'envs']) {
+          sandbox.remove(path);
+        }
+        files.forEach(sandbox.write);
+      }
+
+      test(
+          'one-line module blocks with two source attributes on one line '
+          'leave both callees out of the roots', () {
+        only({
+          'app/main.tf': 'module "a" { source = "../mods/a" } '
+              'module "b" { source = "../mods/b" }\n'
+              'module "c" { source = "../mods/c" }\n',
+          'mods/a/main.tf': 'provider "aws" {}\n',
+          'mods/b/main.tf': 'provider "aws" {}\n',
+          'mods/c/main.tf': 'provider "aws" {}\n',
+        });
+
+        final result = runScript(['roots']);
+
+        expect(result.stdout, 'app\n');
+      }, skip: skipReason);
+
+      test(
+          'a compact .tf.json calling two modules leaves both callees out of '
+          'the roots', () {
+        only({
+          'main.tf.json':
+              '{"module":{"a":{"source":"./a"},"b":{"source":"./b"}}}\n',
+          'a/main.tf': 'provider "aws" {}\n',
+          'b/main.tf': 'provider "aws" {}\n',
+        });
+
+        final result = runScript(['roots']);
+
+        expect(result.stdout, '.\n');
+      }, skip: skipReason);
+    });
+
+    group('tofu files in called modules', () {
+      void only(Map<String, String> files) {
+        for (final path in ['main.tf', 'modules', 'envs']) {
+          sandbox.remove(path);
+        }
+        files.forEach(sandbox.write);
+      }
+
+      List<_Call> lintCalls() =>
+          sandbox.calls().where((c) => c.args.first == '--format').toList();
+
+      for (final (name, root, files) in [
+        (
+          'a directly called module',
+          '.',
+          {
+            'main.tf': 'module "m" {\n  source = "./m"\n}\n',
+            'm/main.tf': 'resource "null_resource" "x" {}\n',
+            'm/x.tofu': 'resource "null_resource" "y" {}\n',
+          },
+        ),
+        (
+          'a module two levels down',
+          '.',
+          {
+            'main.tf': 'module "mid" {\n  source = "./mid"\n}\n',
+            'mid/main.tf': 'module "leaf" {\n  source = "../leaf"\n}\n',
+            'leaf/main.tf': 'resource "null_resource" "x" {}\n',
+            'leaf/x.tofu.json': '{"resource":{}}\n',
+          },
+        ),
+        (
+          'a module reached through a call cycle',
+          'a',
+          {
+            'a/main.tf': 'terraform {\n  backend "s3" {}\n}\n'
+                'module "b" {\n  source = "../b"\n}\n',
+            'b/main.tf': 'module "a" {\n  source = "../a"\n}\n'
+                'module "leaf" {\n  source = "../leaf"\n}\n',
+            'leaf/main.tf': 'resource "null_resource" "x" {}\n',
+            'leaf/x.tofu': 'resource "null_resource" "y" {}\n',
+          },
+        ),
+      ]) {
+        test('tflint skips a root whose closure holds a .tofu file in $name',
+            () {
+          only(files);
+          sandbox.installStub(sandbox.bin, 'tofu');
+
+          final result = runScript(['tflint']);
+
+          expect(
+            _lines(result),
+            contains('== root: $root status: not_run reason: tofu_files'),
+          );
+          expect(lintCalls(), isEmpty);
+        }, skip: skipReason);
+      }
+
+      test('tflint ends on a call cycle with no .tofu file and lints the root',
+          () {
+        only({
+          'a/main.tf': 'terraform {\n  backend "s3" {}\n}\n'
+              'module "b" {\n  source = "../b"\n}\n',
+          'b/main.tf': 'module "a" {\n  source = "../a"\n}\n',
+        });
+
+        final result = runScript(['tflint']);
+
+        expect(
+          _lines(result),
+          contains('== root: a status: clean reason: none'),
+        );
+        expect(lintCalls(), hasLength(1));
+      }, skip: skipReason);
+
+      test(
+          'tflint lints a root with a .tofu file in a called module when no '
+          'OpenTofu engine is available', () {
+        only({
+          'main.tf': 'module "m" {\n  source = "./m"\n}\n',
+          'm/main.tf': 'resource "null_resource" "x" {}\n',
+          'm/x.tofu': 'resource "null_resource" "y" {}\n',
+        });
+
+        final result = runScript(['tflint']);
+
+        expect(
+          _lines(result),
+          contains('== root: . status: clean reason: none'),
+        );
+        expect(lintCalls(), hasLength(1));
+      }, skip: skipReason);
+    });
+
+    group('init failure', () {
+      test(
+          'a root with a git module source whose init fails is init_failed, '
+          'never ok, and init ran with the system PATH', () {
+        for (final path in ['main.tf', 'modules', 'envs']) {
+          sandbox.remove(path);
+        }
+        sandbox
+          ..write(
+            'main.tf',
+            'module "x" {\n  source = "git::https://example.invalid/x.git"\n}\n',
+          )
+          ..installStub(sandbox.bin, 'terraform', initFails: true);
+
+        final result = runScript(['validate']);
+
+        final calls = sandbox.calls();
+        expect(
+          _lines(result),
+          contains('== root: . status: init_failed reason: module_source'),
+        );
+        expect(
+          _lines(result).where((l) => l.contains('status: ok')),
+          isEmpty,
+        );
+        expect(calls.where((c) => c.args.first == 'validate'), isEmpty);
+        expect(
+          calls.where((c) => c.args.first == 'init').map((c) => c.path),
+          ['/usr/bin:/bin:/usr/sbin:/sbin'],
         );
       }, skip: skipReason);
     });

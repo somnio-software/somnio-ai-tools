@@ -29,7 +29,7 @@ CHECKS:
 | 1 | CI configuration exists | yes | any file above; none found is a high-impact finding |
 | 2 | CI runs `fmt -check` | yes | a step running `terraform fmt -check` or `tofu fmt -check` |
 | 3 | CI runs `validate` | yes | a step running `validate` after `init -backend=false` or a real init |
-| 4 | CI runs `tflint` | yes | a tflint step or the `setup-tflint` action |
+| 4 | CI runs `tflint` | yes | a workflow step that actually invokes `tflint` (a `run:` line calling it, or an action that runs it); `setup-tflint` only installs the binary and earns no lint credit on its own |
 | 5 | Plan runs on pull request | yes | `pull_request` trigger with a `plan` step, or Atlantis autoplan, or an HCP speculative plan |
 | 6 | Apply is gated | yes | apply only on `main`/protected branch, behind a protected `environment` with required reviewers, a manual approval or `workflow_dispatch`, or Atlantis `apply_requirements`; an apply that runs on every pull request push is CRITICAL |
 | 7 | Saved plan reused by apply | yes | `plan -out=<file>` then `apply <file>` (artifact or cache); an apply that re-plans with `-auto-approve` loses what was reviewed |
