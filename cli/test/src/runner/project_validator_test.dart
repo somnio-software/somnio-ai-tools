@@ -194,10 +194,12 @@ void main() {
       });
     }
 
-    test('empty directory fails with a message naming *.tf', () {
+    test('empty directory fails with a message naming all four patterns', () {
       final error = validator.validate('terraform', tmpDir.path);
       expect(error, isNotNull);
-      expect(error, contains('*.tf'));
+      for (final pattern in ['*.tf', '*.tf.json', '*.tofu', '*.tofu.json']) {
+        expect(error, contains(pattern));
+      }
     });
 
     test(

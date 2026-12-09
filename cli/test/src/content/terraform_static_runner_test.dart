@@ -545,7 +545,8 @@ void main() {
         expect(fmt.args, isNot(contains('-diff')));
         expect(
           result.stdout,
-          'symlinks_removed=0\na.tf\nenvs/dev/b.tf\nfmt_status=unformatted\n',
+          'symlinks_removed=0\nunreadable_skipped=0\na.tf\nenvs/dev/b.tf\n'
+          'fmt_status=unformatted\n',
         );
       }, skip: skipReason);
 
@@ -1068,6 +1069,10 @@ void main() {
           'other.tfstate',
           'envs/dev/.tflint.json',
           'a.tfvars.example',
+          '.tflint.hcl',
+          'envs/dev/.tflint.hcl',
+          'a.tfvars.sample',
+          'x.tfstate.backup',
         ]) {
           sandbox.write(name, 'secret\n');
         }
@@ -1085,8 +1090,47 @@ void main() {
           './modules/m/main.tf',
           './envs/dev/main.tf',
           './a.tfvars.example',
+          './a.tfvars.sample',
         });
       }, skip: skipReason);
+
+      test('a file name containing a space is staged', () {
+        sandbox
+          ..write('my module/main.tf', 'resource "null_resource" "s" {}\n')
+          ..write('a b.tf', 'resource "null_resource" "t" {}\n');
+
+        runScript(['validate']);
+
+        final files = sandbox
+            .calls()
+            .firstWhere((c) => c.args.first == 'init')
+            .copiedFiles;
+        expect(files, containsAll(['./my module/main.tf', './a b.tf']));
+      }, skip: skipReason);
+
+      final isRoot = !Platform.isWindows &&
+          (Process.runSync('id', ['-u']).stdout as String).trim() == '0';
+      for (final subcommand in ['roots', 'fmt', 'tflint']) {
+        test(
+            '$subcommand skips an unreadable file, counts it and still exits 0',
+            () {
+          sandbox.write('locked.tf', 'resource "null_resource" "l" {}\n');
+          final locked = p.join(sandbox.fixture, 'locked.tf');
+          Process.runSync('chmod', ['000', locked]);
+          addTearDown(() => Process.runSync('chmod', ['644', locked]));
+
+          final result = runScript([subcommand]);
+
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          final notes = switch (subcommand) {
+            'roots' => result.stderr as String,
+            _ => result.stdout as String,
+          };
+          expect(notes.split('\n'), contains('unreadable_skipped=1'));
+        },
+            skip: skipReason ??
+                (isRoot ? 'root reads files regardless of mode' : null));
+      }
 
       for (final subcommand in ['fmt', 'validate', 'tflint']) {
         test('$subcommand reports symlinks_removed=2 on stdout', () {
@@ -1107,7 +1151,7 @@ void main() {
         final result = runScript(['roots']);
 
         expect(result.stdout, 'envs/dev\n.\n');
-        expect(result.stderr, 'symlinks_removed=2\n');
+        expect(result.stderr, 'symlinks_removed=2\nunreadable_skipped=0\n');
       }, skip: skipReason);
 
       test('a path containing a newline is refused and left out of the copy',

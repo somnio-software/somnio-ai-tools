@@ -142,7 +142,8 @@ or an internal failure exits non-zero.
   `terraform.d`, the top-level `reports`, `.env` and `.env.*`, `*.tfvars` and
   `*.tfvars.json` (the `*.example` and `*.sample` variants stay), `*.tfstate`
   and `*.tfstate.*`, `*.pem`, `*.key`, `.tflint.json`, every symlink, and any
-  path holding a newline) in a `mktemp -d`
+  path holding a newline; unreadable files are skipped and counted as
+  `unreadable_skipped=N`) in a `mktemp -d`
   directory outside the repository,
   removed on exit, hangup, interrupt and termination. A `TMPDIR` inside the
   repository is refused.
@@ -494,7 +495,39 @@ copy_tree() {
   if [ -n "$staged" ]; then return 0; fi
   staged=1
   mkdir "$tmp/src"
-  tar -cf "$tmp/src.tar" --exclude=.git --exclude=.terraform --exclude='*.tfstate' --exclude='*.tfstate.*' --exclude=node_modules --exclude=vendor --exclude=.terragrunt-cache --exclude=.tflint.d --exclude=terraform.d .
+  # The file list is built first, with the excluded paths pruned (./reports
+  # only at the root, so modules/reports is kept) and secrets never listed, so
+  # nothing private reaches $TMPDIR. Unreadable files are counted and skipped.
+  find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
+      -o -name .tflint.d -o -name terraform.d -o -path ./reports -o -name "*$nl*" \) -prune -o \
+    -type f ! \( -name .env -o -name '.env.*' -o -name '*.tfvars' -o -name '*.tfvars.json' \
+      -o -name '*.tfstate' -o -name '*.tfstate.*' -o -name '*.pem' -o -name '*.key' \
+      -o -name .tflint.json -o -name .tflint.hcl \) -print 2>/dev/null >"$tmp/all.lst" || true
+  : >"$tmp/files.lst"
+  : >"$tmp/unreadable.lst"
+  while IFS= read -r f; do
+    if [ -r "$f" ]; then
+      printf '%s\n' "$f" >>"$tmp/files.lst"
+    else
+      printf '%s\n' "$f" >>"$tmp/unreadable.lst"
+    fi
+  done <"$tmp/all.lst"
+  n_unreadable=$(wc -l <"$tmp/unreadable.lst" | tr -d '[:space:]')
+  n_links=$(find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
+      -o -name .tflint.d -o -name terraform.d -o -path ./reports -o -name "*$nl*" \) -prune -o \
+    -type l -print 2>/dev/null | wc -l | tr -d '[:space:]')
+  n_nl=$(find . -name "*$nl*" -prune -exec printf '.' \; 2>/dev/null | wc -c | tr -d '[:space:]')
+  # A file that changes or vanishes while it is read (another process writing
+  # in the tree) is not fatal; any other tar error is.
+  tar_rc=0
+  tar -cf "$tmp/src.tar" -T "$tmp/files.lst" 2>"$tmp/tar.err" || tar_rc=$?
+  if [ "$tar_rc" -ne 0 ]; then
+    if [ "$tar_rc" -ne 1 ] || grep -Ev 'file changed as we read it|File removed before we read it|No such file or directory|Cannot stat|^tar: \(null\)$|^tar: Exiting with failure status|^[[:space:]]*$' "$tmp/tar.err" | grep -q .; then
+      cat "$tmp/tar.err" >&2
+      exit 1
+    fi
+  fi
+  rm -f "$tmp/files.lst" "$tmp/all.lst" "$tmp/unreadable.lst" "$tmp/tar.err"
   (cd "$tmp/src" && tar -xf ../src.tar)
   rm -f "$tmp/src.tar"
   rm -rf "$tmp/src/reports"
@@ -502,12 +535,11 @@ copy_tree() {
   find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache \) -prune -exec rm -rf {} +
   find "$tmp/src" -type f \( -name '.env' -o -name '.env.*' -o -name '*.tfvars' -o -name '*.tfvars.json' \
     -o -name '*.tfstate' -o -name '*.tfstate.*' -o -name '*.pem' -o -name '*.key' -o -name .tflint.json -o -name .tflint.hcl \) -exec rm -f {} +
-  n_links=$(find "$tmp/src" -type l -exec printf '.' \; | wc -c | tr -d '[:space:]')
   find "$tmp/src" -type l -exec rm -f {} +
-  n_nl=$(find "$tmp/src" -name "*$nl*" -prune -exec printf '.' \; | wc -c | tr -d '[:space:]')
   find "$tmp/src" -name "*$nl*" -prune -exec rm -rf {} +
   {
     echo "symlinks_removed=$n_links"
+    echo "unreadable_skipped=$n_unreadable"
     if [ "$n_nl" -gt 0 ]; then echo "REFUSED: $n_nl path(s) containing a newline were left out of the copy"; fi
   } >"$tmp/notes"
 }
