@@ -220,7 +220,7 @@
 [Summary of testing quality findings]
 
 **Native Tests:**
-- `.tftest.hcl` files: [XX]
+- Native test files (`.tftest.hcl`/`.tftest.json`, `.tofutest.hcl`/`.tofutest.json`): [XX]
 - Modules with at least one test: [XX]%
 - `run` blocks using `command = plan`: [XX] / `command = apply`: [XX]
 - Provider mocks (`mock_provider`): [Used/Not Used]
