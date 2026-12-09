@@ -48,7 +48,32 @@ def _python_has_zoneinfo() -> bool:
     return probe.returncode == 0
 
 
-@unittest.skipUnless(BASH, "bash not available")
+def _bash_receives_env() -> bool:
+    """False when `bash` ignores the env= dict (for example WSL's bash on Windows)."""
+    if not BASH:
+        return False
+    marker = "clockify-env-probe-7f3a"
+    try:
+        probe = subprocess.run(
+            [BASH, "-c", 'printf %s "${CLOCKIFY_ENV_PROBE:-}"'],
+            env={"PATH": os.environ.get("PATH", ""), "CLOCKIFY_ENV_PROBE": marker},
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return probe.stdout == marker
+
+
+BASH_USABLE = _bash_receives_env()
+BASH_SKIP_REASON = (
+    "bash not available, or it does not receive the test environment "
+    "(for example WSL's bash on Windows), so the helpers cannot be tested in isolation"
+)
+
+
+@unittest.skipUnless(BASH_USABLE, BASH_SKIP_REASON)
 class HelperTestCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -68,6 +93,8 @@ class HelperTestCase(unittest.TestCase):
             "HOME": str(self.home),
             "USER": "clockify-test-no-such-user",
         }
+        if "SYSTEMROOT" in os.environ:
+            self.env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
 
     def run_bash(self, script: str, extra_env: Optional[dict] = None):
         env = {**self.env, **(extra_env or {})}
@@ -92,26 +119,43 @@ class TestClockifyKey(HelperTestCase):
     def test_missing_key_file_warns_without_leaking_the_value(self):
         secret = "not-a-real-key-Zq81xW42"
         result = self.key(CLOCKIFY_API_KEY_FILE=secret)
-        self.assertIn("missing or unreadable", result.stderr)
-        self.assertEqual(result.stdout, "")
-        self.assertNotIn(secret, result.stdout + result.stderr)
+        self.assertTrue(
+            "missing or unreadable" in result.stderr, "no missing-file warning on stderr"
+        )
+        self.assertTrue(result.stdout == "", "stdout is not empty")
+        self.assertTrue(
+            secret not in result.stdout + result.stderr, "the key value reached the output"
+        )
+
+    def test_key_file_that_is_a_directory_warns_as_unreadable(self):
+        # Catches a directory passing `-r` and being reported as an empty file
+        # with bash's own "Is a directory" error leaking to stderr.
+        directory = Path(self._tmp.name) / "keydir"
+        directory.mkdir()
+        result = self.key(CLOCKIFY_API_KEY_FILE=str(directory))
+        self.assertTrue(
+            "missing or unreadable" in result.stderr, "no missing-or-unreadable warning on stderr"
+        )
+        self.assertTrue("names an empty file" not in result.stderr, "reported as an empty file")
+        self.assertTrue("Is a directory" not in result.stderr, "bash's own error reached stderr")
+        self.assertTrue(result.stdout == "", "stdout is not empty")
 
     def test_empty_key_file_gives_empty_file_warning(self):
         empty = Path(self._tmp.name) / "empty.key"
         empty.write_text("")
         result = self.key(CLOCKIFY_API_KEY_FILE=str(empty))
-        self.assertIn("names an empty file", result.stderr)
-        self.assertEqual(result.stdout, "")
+        self.assertTrue("names an empty file" in result.stderr, "no empty-file warning on stderr")
+        self.assertTrue(result.stdout == "", "stdout is not empty")
 
     def test_key_file_whitespace_is_stripped(self):
         keyfile = Path(self._tmp.name) / "ok.key"
         keyfile.write_text(" abc123 \n")
         result = self.key(CLOCKIFY_API_KEY_FILE=str(keyfile))
-        self.assertEqual(result.stdout, "abc123")
-        self.assertEqual(result.stderr, "")
+        self.assertTrue(result.stdout == "abc123", "the key was not stripped to its value")
+        self.assertTrue(result.stderr == "", "stderr is not empty")
 
 
-@unittest.skipUnless(BASH and _python_has_zoneinfo(), "bash or python3 zoneinfo data missing")
+@unittest.skipUnless(BASH_USABLE and _python_has_zoneinfo(), "bash or python3 zoneinfo data missing")
 class TestClockifyUtc(HelperTestCase):
     def utc(self, *args: str):
         script = (
@@ -145,6 +189,12 @@ class TestClockifyUtc(HelperTestCase):
             "no arguments": (),
             "unknown zone": ("Mars/Olympus", "2025-03-31 09:00-17:00"),
             "DST gap time": ("Europe/Madrid", "2025-03-30 02:30-03:30"),
+            "DST overlap (fold) time is ambiguous": ("Europe/Madrid", "2025-10-26 02:30-03:30"),
+            "trailing junk after a range": ("Europe/Madrid", "2025-03-31 09:00-10:00 junk"),
+            "zone that is a directory": ("Europe", "2025-03-31 09:00-10:00"),
+            "non-ASCII digits": ("Europe/Madrid", "٢٠٢٥-٠٣-٣١ ٠٩:٠٠-١٠:٠٠"),
+            "end rolls past the maximum date": ("Europe/Madrid", "9999-12-31 22:00-02:00"),
+            "start before the minimum date in UTC": ("Asia/Kolkata", "0001-01-01 00:30-01:00"),
         }
         for name, args in cases.items():
             with self.subTest(name):

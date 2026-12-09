@@ -47,7 +47,7 @@ clockify_py() {
 clockify_key() {
   local k=${CLOCKIFY_API_KEY:-}
   if [ -z "$k" ] && [ -n "${CLOCKIFY_API_KEY_FILE:-}" ]; then
-    if [ -r "$CLOCKIFY_API_KEY_FILE" ]; then
+    if [ -f "$CLOCKIFY_API_KEY_FILE" ] && [ -r "$CLOCKIFY_API_KEY_FILE" ]; then
       k=$(tr -d '[:space:]' < "$CLOCKIFY_API_KEY_FILE")
       [ -n "$k" ] || echo "CLOCKIFY_API_KEY_FILE names an empty file; trying the secret store" >&2
     else echo "CLOCKIFY_API_KEY_FILE is set, but the file it names is missing or unreadable; trying the secret store" >&2
@@ -214,7 +214,7 @@ if len(sys.argv) < 3:
     sys.exit("usage: clockify_utc ZONE 'YYYY-MM-DD HH:MM[-HH:MM]' ...")
 try:
     zone = ZoneInfo(sys.argv[1])
-except (ZoneInfoNotFoundError, ValueError):
+except (ZoneInfoNotFoundError, ValueError, OSError):
     sys.exit(f"Unknown time zone {sys.argv[1]!r} (Windows: run pip install tzdata)")
 fmt = "%Y-%m-%dT%H:%M:%S.000Z"
 
@@ -225,7 +225,7 @@ def to_utc(day, hm):
         sys.exit(f"{day} {hm} is skipped or repeated by a DST change in {sys.argv[1]}; ask the user which instant they mean")
     return first.astimezone(timezone.utc)
 
-shape = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(-\d{2}:\d{2})?")
+shape = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(-\d{2}:\d{2})?", re.ASCII)
 rows = []
 for arg in sys.argv[2:]:
     if not shape.fullmatch(arg):
@@ -243,7 +243,7 @@ for arg in sys.argv[2:]:
         if end < start:
             next_day = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
             end = to_utc(next_day, end_hm)
-    except ValueError as e:
+    except (ValueError, OverflowError) as e:
         sys.exit(f"{arg!r}: {e}")
     rows.append(f"{start.strftime(fmt)} {end.strftime(fmt)} {int((end - start).total_seconds() // 60)}")
 print("\n".join(rows))
