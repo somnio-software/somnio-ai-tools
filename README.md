@@ -80,6 +80,8 @@ somnio status          # check the CLI version against each installed skill's st
 | [Next.js Health Audit](docs/skills.md#nextjs-health-audit) | `nxh` | Next.js health audit with a live advisory lookup for the installed versions |
 | [Next.js Best Practices](docs/skills.md#nextjs-best-practices) | `nxp` | App Router, Server/Client Components, caching, Server Actions, performance |
 | [Next.js Security Audit](docs/skills.md#nextjs-security-audit) | `nxs` | Live CVE lookup for next/react/deps, pnpm hardening, Server Actions, headers |
+| [Terraform Health Audit](docs/skills.md#terraform-health-audit) | `th` | Static Terraform/OpenTofu repo health audit with weighted scoring (security left to `sa`) |
+| [Terraform Best Practices](docs/skills.md#terraform-best-practices) | `tp` | Module design, variables/outputs, naming, version constraints, state separation (HashiCorp style) |
 | [Security Audit](docs/skills.md#security-audit) | `sa` | Framework-agnostic security scan (secrets, deps, SAST) |
 | [ISO 27001 Readiness Audit](docs/skills.md#iso-27001-readiness-audit) | `iso` | Whole-project ISO/IEC 27001:2022 ISMS & Annex A readiness & gap analysis |
 

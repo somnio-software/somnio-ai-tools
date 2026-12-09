@@ -457,6 +457,8 @@ See the [Workflow Guide](workflows.md) for details.
 | `nextjs-health-audit` | `nxh`, `somnio-nxh` | Next.js project health audit |
 | `nextjs-best-practices` | `nxp`, `somnio-nxp` | Next.js code quality check |
 | `nextjs-security-audit` | `nxs`, `somnio-nxs` | Next.js security audit (live advisory lookup) |
+| `terraform-health-audit` | `th`, `somnio-th` | Terraform/OpenTofu repository health audit (13 steps, static) |
+| `terraform-best-practices` | `tp`, `somnio-tp` | Terraform/OpenTofu code quality check |
 | `security-audit` | `sa`, `somnio-sa` | Security audit (any stack, 11 steps) |
 | `iso27001-audit` | `iso`, `somnio-iso` | ISO 27001:2022 readiness audit (any stack, whole project) |
 
@@ -470,7 +472,7 @@ When you run `somnio run <alias>`:
 
 1. **Parse arguments** — `--agent`, `--model`, `--skip-validation`, `--no-preflight`, `--nextjs`, `--project-name`
 1. **Pick the Next.js audit** — `rh`, `rp` and `sa` switch to `nxh`, `nxp` and `nxs` when `package.json` depends on `next` (unless `--no-nextjs`)
-2. **Validate project type** — Flutter needs `pubspec.yaml`, NestJS needs `package.json` + `@nestjs/core`, Next.js needs `package.json` + `next`, Python needs `pyproject.toml`
+2. **Validate project type** — Flutter needs `pubspec.yaml`, NestJS needs `package.json` + `@nestjs/core`, Next.js needs `package.json` + `next`, Python needs `pyproject.toml`, Terraform needs a `*.tf` / `*.tofu` file within 5 directory levels
 3. **Run pre-flight steps** — Tool installation, version alignment, test coverage (no AI needed)
 4. **Resolve AI agent and model** — Auto-detect or use `--agent` flag
 5. **Parse SKILL.md** — Extract step order from the execution plan
