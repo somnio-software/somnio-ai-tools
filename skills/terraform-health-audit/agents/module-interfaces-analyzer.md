@@ -32,7 +32,7 @@ You are an expert Terraform module interface analyst specializing in variable an
 1. Verify every variable has a `type` and a `description`, and flag bare `any`.
 2. Check validation on clearly constrained inputs and deliberate `nullable` handling.
 3. Verify every output has a `description` and exposes useful, minimal values.
-4. List unused variables by name and file, using only per-variable match counts over the module directory's own `*.tf`, `*.tf.json`, `*.tofu` and `*.tofu.json` files (`find <dir> -maxdepth 1 -type f ... -exec cat {} + | grep -c "var\.<name>\b"`); never recurse into child modules and never print matched lines.
+4. List unused variables by name and module directory, using only per-variable match counts over the module directory's own `*.tf`, `*.tf.json`, `*.tofu` and `*.tofu.json` files (`find <dir> -maxdepth 1 -type f ... -exec cat {} + | grep -cE "var\.<name>([^A-Za-z0-9_-]|$)"`); never recurse into child modules and never print matched lines.
 
 ## Analysis Process
 

@@ -26,14 +26,14 @@ STATIC ONLY: read `*.tftest.hcl`, `*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json` a
 `terraform test` (it can create real infrastructure). OpenTofu `tofu test` files
 are judged by the same rules.
 
-DISCOVERY: `Glob **/*.tftest.hcl`, `**/*.tftest.json` and `**/*.tofutest.hcl`, `**/examples/**`,
+DISCOVERY: `Glob **/*.tftest.hcl`, `**/*.tftest.json`, `**/*.tofutest.hcl` and `**/*.tofutest.json`, `**/examples/**`,
 `**/tests/**`; grep CI files (`.github/workflows`, `.gitlab-ci.yml`, etc.) for
 `terraform test`, `tofu test`, `terraform validate`, `tflint`.
 
 ANALYSIS TARGETS:
 1.  **Native Tests Exist** (HashiCorp: write tests for modules):
-    *   Each reusable module has at least one `.tftest.hcl` file (conventionally
-        under `tests/` or beside the module).
+    *   Each reusable module has at least one native test file (`*.tftest.hcl`, `*.tftest.json`, or for
+        OpenTofu `*.tofutest.hcl`/`*.tofutest.json`) in `tests/` or the module root.
     *   Report the share of modules with tests; root modules applied directly
         are lower priority than reusable modules.
 

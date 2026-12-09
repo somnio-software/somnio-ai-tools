@@ -6,7 +6,7 @@ description: |
   <example>
   Context: The audit reaches the Testing step.
   user: "What tests does this Terraform repo have?"
-  assistant: "I will find `.tftest.hcl` files and count `run` blocks by plan or apply, mocked providers and `expect_failures`, without executing anything."
+  assistant: "I will find `*.tftest.hcl` and `*.tftest.json` files (plus `*.tofutest.hcl` and `*.tofutest.json` for OpenTofu, in `tests/` or the module root) and count `run` blocks by plan or apply, mocked providers and `expect_failures`, without executing anything."
   <commentary>
   Never run `terraform test`: run blocks default to apply.
   </commentary>

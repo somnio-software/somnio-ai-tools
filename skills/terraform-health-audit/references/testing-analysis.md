@@ -15,8 +15,8 @@ EFFICIENCY REQUIREMENTS:
 - No tool is needed, so every check here is tool-free
 
 WHAT TO FIND:
-- `*.tftest.hcl` and `*.tftest.json` (Terraform), `*.tofutest.hcl` (OpenTofu)
-  files, usually under `tests/`
+- `*.tftest.hcl` and `*.tftest.json` (Terraform), `*.tofutest.hcl` and `*.tofutest.json` (OpenTofu)
+  files, in a `tests/` directory or the module root
 - Terratest: `*_test.go` importing `github.com/gruntwork-io/terratest`
 - `examples/` directories (each a runnable root that doubles as a smoke test)
 - CI steps that run any of the above
@@ -25,7 +25,7 @@ CHECKS:
 
 | # | Check | Tool-free | How to verify |
 |---|-------|-----------|---------------|
-| 1 | Native test files exist | yes | count `.tftest.hcl` files; note that `terraform test` needs Terraform 1.6 or later, so a repo pinned lower cannot use them and the finding is to raise `required_version` first |
+| 1 | Native test files exist | yes | count `*.tftest.hcl` and `*.tftest.json` files (for OpenTofu also `*.tofutest.hcl` and `*.tofutest.json`) in a `tests/` directory or the module root; note that `terraform test` needs Terraform 1.6 or later, so a repo pinned lower cannot use them and the finding is to raise `required_version` first |
 | 2 | `run` blocks use `command = plan` where possible | yes | count `command = plan` versus default/`apply` runs per file; apply-mode runs create real resources and are a risk finding unless the file mocks the provider |
 | 3 | Providers are mocked in apply-mode tests | yes | `mock_provider` blocks and `override_resource`/`override_data`/`override_module` (`mock_provider` needs Terraform 1.7 or later; do not recommend it for an older pin) |
 | 4 | Negative cases covered | yes | `expect_failures` in `run` blocks, matched to `validation` blocks and checks in the module |

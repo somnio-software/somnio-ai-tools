@@ -86,7 +86,8 @@ or an internal failure exits non-zero.
   (`.` for the repository root). A root is a directory with `*.tf`,
   `*.tf.json`, `*.tofu` or `*.tofu.json` files that has a `backend "` or
   `cloud {` block, or that no other directory calls as a local module
-  (`source = "./..."` or `"../..."`). A `provider "` block alone does not make
+  (`source = "./..."` or `"../..."`, every occurrence on a line, so one-line
+  module blocks and compact `.tf.json` are read in full). A `provider "` block alone does not make
   a root: a module that declares one but is called by another directory is a
   child module. Roots are read from the staged copy (see the safety contract),
   so a symlinked file is never followed and a path holding a newline or a
@@ -115,11 +116,13 @@ or an internal failure exits non-zero.
   never copied, `tflint --init` never runs, and only TFLint's bundled
   default rules run. Exit 0 is `clean`, exit 2 (findings) is `issues`,
   anything else (exit 1: error or configuration failure) is `failed`. A root
-  that holds any `*.tofu` or `*.tofu.json` file is `not_run` with reason
-  `tofu_files`: TFLint reads only `.tf` and `.tf.json`, so it would skip the
-  OpenTofu files (and lint a `.tf` file a same-named `.tofu` file overrides)
-  and report a clean result for code it never read (`validate` itself is
-  unchanged). Each
+  that holds any `*.tofu` or `*.tofu.json` file, or calls a local module
+  directory (transitively, at most 50 directories) that does, is `not_run` with
+  reason `tofu_files` when the selected engine is OpenTofu: TFLint reads only
+  `.tf` and `.tf.json`, so it would skip the OpenTofu files (and lint a `.tf`
+  file a same-named `.tofu` file overrides) and report a clean result for code
+  it never read. Under Terraform `.tofu` files are ignored, so the root is
+  linted normally (`validate` itself is unchanged). Each
   root prints `== root: <r> status: clean|issues|failed|not_run reason: <short>`
   and the compact findings, or the last 20 lines of a failure.
 
@@ -413,6 +416,28 @@ dir_code() {
   done | grep -Ev '^[[:space:]]*(#|//)' || true
 }
 
+# Local module sources called from one directory, normalised relative to the
+# staged copy root, one per line (run inside the staged copy). Finds every
+# `source = "./x"` and `"source": "./x"` on a line, so a one-line module block
+# or a compact .tf.json with several modules is read in full.
+local_sources() {
+  dir_code "$1" |
+    grep -oE '(^|[^A-Za-z0-9_-])"?source"?[[:space:]]*[=:][[:space:]]*"\.\.?/[^"]*"' |
+    sed 's/^.*"\(\.\.\{0,1\}\/[^"]*\)"$/\1/' |
+    awk -v base="$1" '{
+      n = split(base "/" $0, p, "/"); k = 0
+      for (i = 1; i <= n; i++) {
+        if (p[i] == "" || p[i] == ".") continue
+        if (p[i] == "..") { if (k > 0) k--; continue }
+        s[++k] = p[i]
+      }
+      out = ""
+      for (i = 1; i <= k; i++) { if (i > 1) out = out "/"; out = out s[i] }
+      if (out == "") out = "."
+      print out
+    }' || true
+}
+
 # A root is a directory with Terraform files that has a backend or cloud
 # block, or that no other directory calls as a local module. A provider block
 # alone does not make a root. Reads only the staged copy.
@@ -425,21 +450,7 @@ compute_roots() {
     : >"$tmp/g2"
     tf_files | sed 's|/[^/]*$||; s|^\./||' | LC_ALL=C sort -u >"$tmp/dirs"
     while IFS= read -r d; do
-      dir_code "$d" |
-        sed -n -e 's/^[[:space:]]*source[[:space:]]*=[[:space:]]*"\(\.\.\{0,1\}\/[^"]*\)".*/\1/p' \
-          -e 's/^.*"source"[[:space:]]*:[[:space:]]*"\(\.\.\{0,1\}\/[^"]*\)".*/\1/p' |
-        awk -v base="$d" '{
-          n = split(base "/" $0, p, "/"); k = 0
-          for (i = 1; i <= n; i++) {
-            if (p[i] == "" || p[i] == ".") continue
-            if (p[i] == "..") { if (k > 0) k--; continue }
-            s[++k] = p[i]
-          }
-          out = ""
-          for (i = 1; i <= k; i++) { if (i > 1) out = out "/"; out = out s[i] }
-          if (out == "") out = "."
-          print out
-        }' >>"$tmp/refs"
+      local_sources "$d" >>"$tmp/refs"
     done <"$tmp/dirs"
     while IFS= read -r d; do
       code=$(dir_code "$d")
@@ -745,14 +756,40 @@ cmd_validate() {
   echo "providers_downloaded=$(downloaded_providers)"
 }
 
+# True when the root directory or a local module it calls (transitively, at
+# most 50 directories) holds a .tofu or .tofu.json file.
+tofu_in_closure() {
+  (
+    cd "$tmp/src" || exit 1
+    printf '%s\n' "$1" >"$tmp/tq"
+    i=1
+    while [ "$i" -le 50 ]; do
+      d=$(sed -n "${i}p" "$tmp/tq")
+      if [ -z "$d" ]; then break; fi
+      for f in "$d"/*.tofu "$d"/*.tofu.json; do
+        if [ -f "$f" ]; then exit 0; fi
+      done
+      local_sources "$d" | while IFS= read -r c; do
+        if ! grep -Fxq -- "$c" "$tmp/tq"; then echo "$c" >>"$tmp/tq"; fi
+      done
+      i=$((i + 1))
+    done
+    exit 1
+  )
+}
+
 # Always lints with the runner-owned empty --config: the repository's
 # TFLint configuration is never read, and --init never runs.
 tflint_root() {
   if ! enter_root "$1"; then header "$1" not_run outside_copy; return 0; fi
-  # TFLint reads only .tf and .tf.json: a root with OpenTofu files is not linted.
-  for tf_f in "$WORK"/*.tofu "$WORK"/*.tofu.json; do
-    if [ -f "$tf_f" ]; then header "$1" not_run tofu_files; return 0; fi
-  done
+  # Under OpenTofu, .tofu files are in play but TFLint reads only .tf and
+  # .tf.json, in the root and in the local modules it calls.
+  # The engine is probed only when OpenTofu files are present, so a plain
+  # Terraform repository still starts tflint alone.
+  if tofu_in_closure "$1"; then
+    pick_engine
+    if [ "$ENGINE" = tofu ]; then header "$1" not_run tofu_files; return 0; fi
+  fi
   rc=0
   lout=$(run_scrubbed "$tflint_state" --format compact --config "$tmp/runner.tflint.hcl" 2>&1) || rc=$?
   case $rc in
