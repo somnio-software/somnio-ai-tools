@@ -62,7 +62,8 @@ OUTPUT FORMAT:
 - Standard files present or missing per root
 - Provider placement violations (file paths)
 - Nesting depth (deepest chain)
-- Root size (resources per root, largest roots)
+- Root size (resources per root, largest roots) and data sources per root
+- Configuration file counts by extension (`.tf`, `.tf.json`, `.tofu`, `.tofu.json`) and test file count
 - Hardcoded value counts (IDs, regions, CIDRs) with top files
 - `count` versus `for_each` findings
 - `moved`/`removed`/`import` block inventory

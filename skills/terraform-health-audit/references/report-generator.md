@@ -219,14 +219,14 @@ FORMATTING RULES:
 - SCORES: Always format as "[Score]/100 ([Label])"
 - LABELS: Use "Strong" (85-100), "Fair" (70-84), "Weak" (0-69)
 
-MONOREPO HANDLING:
-For monorepo repositories (nx, turborepo, lerna):
-- Include app-specific metrics in Counts & Metrics
-- Report per-app coverage in the Testing section's "Coverage
-  Breakdown:" field (e.g. `App [name]: [X]%, App [name2]: [Y]%`)
-- Include app-specific evidence in Evidence sections
-- Mention app names in descriptions where relevant
-- Report cross-app consistency in Key Findings
+MULTI-ROOT HANDLING:
+For multi-root Terraform/OpenTofu repositories (roots from the runner's
+`roots` subcommand):
+- Report per root: validate and tflint status, backend, and module calls
+- Include root-specific evidence in Evidence sections
+- Mention root paths in descriptions where relevant
+- Report cross-root consistency (engine and provider versions, backend
+  layout) in Key Findings
 
 VALIDATION CHECKLIST:
 Before finalizing the report, verify:
@@ -237,7 +237,7 @@ Before finalizing the report, verify:
 ✓ All evidence references actual files
 ✓ All recommendations are actionable
 ✓ Markdown formatting is used consistently
-✓ Monorepo metrics are included if applicable
+✓ Multi-root metrics are included if applicable
 ✓ Overall score calculation is correct
 ✓ Report uses proper Markdown headings and formatting
 

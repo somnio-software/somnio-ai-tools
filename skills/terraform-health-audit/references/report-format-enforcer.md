@@ -232,16 +232,15 @@ CONTENT REQUIREMENTS
 8. Metrics must be quantifiable when possible
 
 --------------------------------------------------------------------
-MONOREPO HANDLING
+MULTI-ROOT HANDLING
 --------------------------------------------------------------------
 
-For monorepo repositories (nx, turborepo, lerna):
-1. Include app-specific metrics in Counts & Metrics
-2. Report per-app coverage in the Testing section's "Coverage
-   Breakdown:" field, not in Additional Metrics
-3. Include app-specific evidence in Evidence sections
-4. Mention app names in descriptions where relevant
-5. Report cross-app consistency in Key Findings
+For multi-root Terraform/OpenTofu repositories:
+1. Report per root: validate and tflint status, backend, and module calls
+2. Never report coverage per root; there is no coverage tool
+3. Include root-specific evidence in Evidence sections
+4. Mention root paths in descriptions where relevant
+5. Report cross-root consistency in Key Findings
 
 --------------------------------------------------------------------
 VALIDATION CHECKLIST
@@ -272,7 +271,7 @@ Before finalizing the report, verify:
 ✓ All evidence references actual files
 ✓ All recommendations are actionable
 ✓ Markdown formatting is used consistently
-✓ Monorepo metrics are included if applicable
+✓ Multi-root metrics are included if applicable
 ✓ Overall score calculation is correct
 ✓ Report uses proper Markdown headings and formatting
 

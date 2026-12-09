@@ -31,7 +31,7 @@ CHECKS:
 | 4 | Negative cases covered | yes | `expect_failures` in `run` blocks, matched to `validation` blocks and checks in the module |
 | 5 | Terratest or equivalent integration tests | yes | `*_test.go` files using Terratest; note they apply for real and need credentials, so they are a risk to run, never run by this audit |
 | 6 | `examples/` per reusable module | yes | each module with a runnable example directory |
-| 7 | Tests run in CI | yes | a CI step that runs `terraform test`, `go test` for Terratest or equivalent (reuse the `cicd-analysis.md` finding; do not rescan) |
+| 7 | Tests run in CI | yes | a CI step that runs `terraform test`, `go test` for Terratest or equivalent; scan the CI files yourself (the list under FILES TO READ in `cicd-analysis.md`) because the CI/CD step runs in parallel and its artifact may not exist; do not depend on it |
 | 8 | Test coverage of modules | yes | modules with at least one test file versus modules without: report `N/M` modules |
 
 COVERAGE:

@@ -19,7 +19,7 @@ STEPS:
    | Status | Meaning | Check outcome |
    |--------|---------|---------------|
    | `ok` | initialized and validated (exit 0; warnings may still exist) | pass; read warnings from the validate JSON `warning_count` and diagnostics, never from the status alone |
-   | `invalid` | validate reported errors or warnings | fail, list each diagnostic with file and line |
+   | `invalid` | validate reported errors (`"valid": false`); warnings alone leave the status `ok` | fail, list each diagnostic with file and line |
    | `init_failed` | init could not complete (for example, providers could not be fetched) | not run, state the reason |
    | `not_run` | no engine, over the 10-root cap, or skipped | not run, state the reason |
 
