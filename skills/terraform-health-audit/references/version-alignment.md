@@ -19,7 +19,7 @@ STEPS:
 
 2. List the roots: first extract the runner freshly with the standard command
    in `static-runner.md` § Extraction, immediately before this call, then run
-   `sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`. Never reuse
+   `/bin/sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`. Never reuse
    a script extracted earlier or already present in the checkout. If extraction
    fails, stop this step and report its tool checks as not run. Every count in
    this step comes from that list.
