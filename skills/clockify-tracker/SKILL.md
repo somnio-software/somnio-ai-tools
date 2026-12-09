@@ -128,7 +128,7 @@ An `export CLOCKIFY_API_KEY=...` line in a shell profile still works when the ag
 | Variable | Purpose |
 |----------|---------|
 | `CLOCKIFY_API_KEY` | API key value directly in the live environment. |
-| `CLOCKIFY_API_KEY_FILE` | Path to a file whose contents are the API key (e.g. `/run/secrets/clockify`). Useful with secrets managers or vault-mounted files. |
+| `CLOCKIFY_API_KEY_FILE` | Path to a file whose contents are the API key (e.g. `/run/secrets/clockify`). Useful with secrets managers or vault-mounted files. A pipe or process substitution works too, but it is read once per call and must end: a named pipe with no writer or a terminal device makes the lookup wait. |
 | `CLOCKIFY_PREFS_PATH` | Custom path for the prefs JSON file. Defaults to `~/.clockify-prefs.json` when unset. Resolve it with `${CLOCKIFY_PREFS_PATH:-$HOME/.clockify-prefs.json}` (a `~` inside `${…:-…}` is not expanded by the shell). |
 | `CLOCKIFY_TZ_OFFSET` | **Legacy, read-only.** Whole-hour offset from UTC (e.g. `-3`). Used only when neither the request nor the prefs file gives an IANA zone, and it ignores DST. Prefer `timezone.zone` in the prefs file. |
 

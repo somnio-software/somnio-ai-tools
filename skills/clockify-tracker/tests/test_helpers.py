@@ -37,15 +37,18 @@ def _function_only(block: str, name: str) -> str:
     return block[start:end]
 
 
-def _python_has_zoneinfo() -> bool:
-    py = shutil.which("python3")
-    if not py:
-        return False
-    probe = subprocess.run(
-        [py, "-c", "from zoneinfo import ZoneInfo; ZoneInfo('Europe/Madrid')"],
+def _run_clockify_py(code: str, env: dict) -> subprocess.CompletedProcess:
+    """Run `code` through the skill's own `clockify_py`, so the probe uses the
+    interpreter the helpers pick (python3, python, then py -3)."""
+    script = _function_only(_block_with("clockify_py() {"), "clockify_py") + '\nclockify_py -c "$1"\n'
+    return subprocess.run(
+        [BASH, "-c", script, "bash", code],
+        env=env,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
+        text=True,
+        timeout=120,
     )
-    return probe.returncode == 0
 
 
 def _probe_bash() -> Optional[str]:
@@ -201,7 +204,14 @@ class TestClockifyUtc(HelperTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        if not _python_has_zoneinfo():
+        with tempfile.TemporaryDirectory() as empty_home:
+            env = {"PATH": os.environ.get("PATH", ""), "HOME": empty_home}
+            if "SYSTEMROOT" in os.environ:
+                env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+            probe = _run_clockify_py(
+                "from zoneinfo import ZoneInfo; ZoneInfo('Europe/Madrid')", env
+            )
+        if probe.returncode != 0:
             # Windows without `pip install tzdata` is the one legitimate gap.
             if os.name == "nt":
                 raise unittest.SkipTest("python3 zoneinfo data missing")
@@ -268,16 +278,31 @@ class TestClockifyUtc(HelperTestCase):
         self.assertIn("expected 'YYYY-MM-DD", result.stderr)
 
     def test_zone_that_is_a_directory_is_rejected_cleanly(self):
-        # ZoneInfo("Europe") raises IsADirectoryError (an OSError) when the
-        # tzdata package has a directory by that name; a fake package makes it
-        # reproducible without depending on the host's zone files.
+        # ZoneInfo("Europe") raises IsADirectoryError (an OSError) on Python
+        # 3.9-3.13 when the tzdata package has a directory by that name; 3.14+
+        # raises ZoneInfoNotFoundError instead, which would pass even without
+        # OSError in the helper's except, so the test skips there. A fake
+        # package makes it reproducible without depending on the host's files.
         fake = Path(self._tmp.name) / "fake"
         (fake / "tzdata" / "zoneinfo" / "Europe").mkdir(parents=True)
         (fake / "tzdata" / "__init__.py").write_text("")
         (fake / "tzdata" / "zoneinfo" / "__init__.py").write_text("")
-        result = self.utc(
-            "Europe", "2025-03-31 09:00-10:00", extra_env={"PYTHONPATH": str(fake)}
+        env = {"PYTHONPATH": str(fake)}
+        probe = _run_clockify_py(
+            "import sys\n"
+            "from zoneinfo import ZoneInfo\n"
+            "try:\n"
+            "    ZoneInfo('Europe')\n"
+            "except OSError:\n"
+            "    sys.exit(0)\n"
+            "except Exception:\n"
+            "    sys.exit(3)\n"
+            "sys.exit(4)\n",
+            {**self.env, **env},
         )
+        if probe.returncode != 0:
+            self.skipTest("this Python does not raise OSError for a directory zone")
+        result = self.utc("Europe", "2025-03-31 09:00-10:00", extra_env=env)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
         self.assertIn("Unknown time zone", result.stderr)
