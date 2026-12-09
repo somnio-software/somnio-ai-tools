@@ -65,7 +65,7 @@ Read each artifact that exists under `reports/.artifacts/`:
 - `step_04_security_gitleaks.md` — secret-scanner output; GIT_HISTORY_FINDINGS count for Secret Detection
 - `step_05_security_dependency_audit.md` — dependency-analyzer output; drives Dependency Security, Supply Chain, and Automation scoring
 - `step_06_security_dependency_age.md` — dependency-analyzer output; authoritative for outdated/deprecated counts in Dependency Security
-- `step_07_security_trivy.md` — dependency-analyzer output; +15 Security Automation bonus if Trivy INSTALLED
+- `step_07_security_trivy.md` — dependency-analyzer output; +15 Security Automation bonus if Trivy INSTALLED. Its last part, `## INFRASTRUCTURE`, feeds the unnumbered, unscored `## Infrastructure` section, Section 8 and Section 10 (INFRASTRUCTURE SECTION in `references/report-generator.md`); copy its rule ids, files and titles verbatim
 - `step_08_security_sast.md` — sast-analyzer output; SAST findings go to Section 8 (Consolidated Findings) as LOW/MEDIUM only, no main score impact
 
 For any missing artifact: apply the rejection criteria from `references/report-generator.md` (assign score 0/100 (Critical) with a note naming the missing artifact). Never omit a scored section.
@@ -81,7 +81,7 @@ Weights:
 
 Overall formula: round(file_protection*0.25 + secret_detection*0.30 + dependency*0.20 + supply_chain*0.10 + automation*0.15)
 
-Section 1 is the template's `| Area | Score |` table with the `| **Overall Score** | **N/100 (Label)** |` row and the `**Security Posture:**` line. No table may have a column beyond the template's (no Weight, Previous, Baseline, Change or Delta). The weights and formula go, unchanged, in the unnumbered `## Appendix: Scoring Methodology` between `## 11. Appendix: Evidence Index` and `## 12. Report Metadata`. Trend data goes only in the Executive Summary `**Trend:**` line. Bold the field label only; never bold the numeric value after `**Score:**`.
+Section 1 is the template's `| Area | Score |` table with the `| **Overall Score** | **N/100 (Label)** |` row and the `**Security Posture:**` line. No table may have a column beyond the template's (no Weight, Previous, Baseline, Change or Delta). The weights and formula go, unchanged, in the unnumbered `## Appendix: Scoring Methodology` between `## 11. Appendix: Evidence Index` and `## 12. Report Metadata`. When step_07 says `TERRAFORM_FILES` above 0, the unnumbered `## Infrastructure` goes between `## 11.` and that appendix; it is never numbered. Trend data goes only in the Executive Summary `**Trend:**` line. Bold the field label only; never bold the numeric value after `**Score:**`.
 
 Execute Steps A through E from `references/report-generator.md` (extract scoring data, compute each section score, compute overall, determine labels, verify all 6 scores) before writing any report content. A report without all 6 computed scores is invalid and must not be produced.
 

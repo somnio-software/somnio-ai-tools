@@ -493,6 +493,22 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
             triage = fh.read()
         self.assertIn("the repository written as `owner/name`, exactly the config's", triage)
 
+    def test_a_dependency_ticket_names_its_lockfile_command(self):
+        # CLOS-468 follow-up: the routine runs only the commands a skill names, and its setup installs with
+        # --frozen-lockfile, so without these a bump, override or removal could never update the lockfile.
+        # Lockfile only, no lifecycle scripts: a full install would run the new version's scripts in this step,
+        # and npm's --package-lock-only alone still runs the root preinstall, postinstall and prepare.
+        self.assert_says("`pnpm-lock.yaml` → `pnpm install --lockfile-only --ignore-scripts`")
+        self.assert_says("`package-lock.json` → `npm install --package-lock-only --ignore-scripts`")
+        self.assert_says("--no-frozen-lockfile", says=False)
+        self.assert_says("anything else (`yarn.lock`, `pubspec.lock`, no lockfile) → no command: **stop**")
+        self.assert_says('`audit-needs-human` and comment "no lockfile command for <file>"')
+        self.assert_says("never `--force`")
+        # Where the new version is installed and its allowed scripts run: the gates' first pnpm script.
+        self.assert_says("they install nothing and run no lifecycle script")
+        self.assert_says("pnpm's default `verify-deps-before-run: install`")
+        self.assert_says("the gates exercise the new")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -686,5 +686,183 @@ void main() {
       expect(lastHeading, metadata,
           reason: '$label: Report Metadata must be the last "## " block');
     });
+
+    // AI-346: the Infrastructure block. The numbered-heading list and
+    // "Report Metadata is last" are the two tests above.
+    final skillDir = p.join(_repoRoot(), 'skills', 'security-audit');
+    final secText = secLines.join('\n');
+    final generator =
+        File(p.join(skillDir, 'references', 'report-generator.md'))
+            .readAsStringSync();
+    final trivy =
+        File(p.join(skillDir, 'references', 'trivy.md')).readAsStringSync();
+
+    test(
+        '## Infrastructure is unnumbered and sits after ## 11. and before '
+        'the Scoring Methodology appendix', () {
+      final evidence = secLines.indexOf('## 11. Appendix: Evidence Index');
+      final infra = secLines.indexOf('## Infrastructure');
+      final appendix = secLines.indexOf('## Appendix: Scoring Methodology');
+      expect(
+          _numberedHeadings(secLines).where((h) => h.title == 'Infrastructure'),
+          isEmpty,
+          reason: '$label: "## Infrastructure" must never be numbered');
+      expect(infra, isNot(-1),
+          reason: '$label: missing the unnumbered "## Infrastructure"');
+      expect(evidence, lessThan(infra),
+          reason: '$label: Infrastructure must come after section 11');
+      expect(infra, lessThan(appendix),
+          reason: '$label: Infrastructure must come before the '
+              'Scoring Methodology appendix');
+    });
+
+    test('INFRA-001 and its title read as references/trivy.md writes them', () {
+      final row = RegExp(r"printf '(INFRA-\d+)\|MEDIUM\|%s:%s\|([^']+?)\\n'")
+          .firstMatch(trivy);
+      expect(row, isNotNull,
+          reason: 'references/trivy.md: no INFRA-NNN printf row found');
+      final rule = row!.group(1)!;
+      final parts = row.group(2)!.split('%s');
+      expect(parts, hasLength(2),
+          reason: 'references/trivy.md: the INFRA title must have one %s');
+      // The title with any rule-name placeholder (%s, <name>, [name]).
+      final title = RegExp(
+          '${RegExp.escape(parts[0])}[^`\\s]+${RegExp.escape(parts[1])}');
+      final mention =
+          RegExp('${RegExp.escape(parts[0].replaceAll('`', '').trim())}\\b');
+      final files = {
+        'references/trivy.md': trivy,
+        'references/report-generator.md': generator,
+        label: secText,
+      };
+      files.forEach((name, text) {
+        expect(RegExp(r'INFRA-\d+').allMatches(text).map((m) => m[0]).toSet(),
+            {rule},
+            reason: '$name: the rule id must be exactly "$rule"');
+        expect(title.allMatches(text).length, mention.allMatches(text).length,
+            reason: '$name: a quote of the $rule title differs from '
+                'references/trivy.md');
+      });
+      expect(title.hasMatch(secText), isTrue,
+          reason: '$label: the $rule example row lost its title');
+      expect(secLines.where((l) => l.startsWith('| $rule | MEDIUM | ')),
+          hasLength(1),
+          reason: '$label: the $rule example row must say MEDIUM, as '
+              'references/trivy.md writes it');
+    });
+
+    test('the fixed Infrastructure rows read the same in the generator', () {
+      final fixed = secLines.where((l) => l.startsWith('| - | - | - | '));
+      expect(fixed, hasLength(2),
+          reason: '$label: expected the "Static scan did not run" and '
+              '"No infrastructure findings" rows');
+      for (final r in fixed) {
+        expect(generator, contains(r),
+            reason: 'references/report-generator.md must quote "$r" '
+                'exactly as the template writes it');
+      }
+    });
+
+    // Runs the INFRASTRUCTURE shell block of references/trivy.md in a
+    // throwaway repository. A `trivy` stub first on PATH keeps it hermetic:
+    // it prints one row and, like Trivy, reads ./trivy.yaml unless --config
+    // names another file, honouring its `output` and `exit-code`.
+    test(
+        'the trivy.md INFRASTRUCTURE block matches whole rule names outside '
+        'comment lines, reads .tfvars, ignores a trivy.yaml and replaces its '
+        'own part on a re-run', () {
+      final block = RegExp(
+              r'^INFRASTRUCTURE \(run last[\s\S]*?^```bash\n'
+              r'([\s\S]*?)^```',
+              multiLine: true)
+          .firstMatch(trivy)
+          ?.group(1);
+      expect(block, isNotNull,
+          reason: 'references/trivy.md: no INFRASTRUCTURE bash block');
+      final tmp = Directory.systemTemp.createTempSync('infra_block_test');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final repo = p.join(tmp.path, 'repo');
+      void write(String path, String text) => File(p.join(repo, path))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      final stub = File(p.join(tmp.path, 'bin', 'trivy'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('#!/bin/sh\n'
+            'cfg=trivy.yaml\n'
+            'while [ \$# -gt 0 ]; do [ "\$1" = --config ] && cfg=\$2; shift; done\n'
+            'out=\$(sed -n "s/^output: *//p" "\$cfg" 2>/dev/null)\n'
+            'row="STUB-1|MEDIUM|infra/main.tf:1|stub row"\n'
+            'if [ -n "\$out" ]; then echo "\$row" > "\$out"; else echo "\$row"; fi\n'
+            'exit "\$(sed -n "s/^exit-code: *//p" "\$cfg" 2>/dev/null | grep . || echo 0)"\n');
+      Process.runSync('chmod', ['+x', stub.path]);
+      // Git hooks export GIT_DIR and friends; inherited, they would point
+      // git at the repository running the tests.
+      final env = Map.of(Platform.environment)
+        ..removeWhere((key, _) => key.startsWith('GIT_'))
+        ..['PATH'] = '${stub.parent.path}:${Platform.environment['PATH']}';
+      ProcessResult sh(String exe, List<String> args) {
+        final r = Process.runSync(exe, args,
+            workingDirectory: repo,
+            environment: env,
+            includeParentEnvironment: false);
+        expect(r.exitCode, 0, reason: '$exe ${args.first}: ${r.stderr}');
+        return r;
+      }
+
+      String run() {
+        sh('git', ['add', 'infra']);
+        return sh('bash', ['-c', block!]).stdout as String;
+      }
+
+      int rows() =>
+          RegExp(r'^INFRA-001\|', multiLine: true).allMatches(run()).length;
+
+      write('infra/README.md', 'The network still has default-allow-ssh.\n');
+      write('infra/main.tf', 'terraform {}\n');
+      sh('git', ['init', '-q']);
+      expect(rows(), 1, reason: 'docs name default-allow-ssh, no .tf does');
+      write('infra/main.tf',
+          'resource "google_compute_firewall" "iap" { name = "default-allow-ssh-iap" }\n');
+      expect(rows(), 1,
+          reason: 'a .tf naming default-allow-ssh-iap does not manage '
+              'default-allow-ssh');
+      write('infra/main.tf',
+          '# TODO: delete default-allow-ssh\n  // default-allow-ssh is gone\n');
+      expect(rows(), 1,
+          reason: 'a comment line naming default-allow-ssh does not manage it');
+      write('infra/main.tf',
+          'resource "google_compute_firewall" "ssh" { name = "default-allow-ssh" }\n');
+      expect(rows(), 0, reason: 'a .tf line naming default-allow-ssh manages it');
+      write('infra/main.tf', 'terraform {}\n');
+      write('infra/terraform.tfvars', 'rules = { "default-allow-ssh" = {} }\n');
+      expect(rows(), 0, reason: 'a name in terraform.tfvars is managed');
+      // Checked by hand with Trivy 0.69.3 and 0.76.0 (Docker), a .tf with one
+      // finding: without --config, a trivy.yaml setting output gave
+      // STATIC_ROWS=0, exit-code 1 gave FAILED, and format, severity and
+      // scan.skip-dirs also gave STATIC_ROWS=0; with it, all the rows.
+      write('trivy.yaml', 'output: ci-results.sarif\nexit-code: 1\n');
+      expect(run(), contains('STATIC_STATUS: OK\nSTATIC_ROWS=1\nSTUB-1|'),
+          reason: "the static scan must not read the repository's trivy.yaml");
+      expect(File(p.join(repo, 'ci-results.sarif')).existsSync(), isFalse,
+          reason: "the static rows went to trivy.yaml's output file");
+      final artifact = File(p.join(repo, 'reports', '.artifacts',
+              'security-audit', 'step_07_security_trivy.md'))
+          .readAsStringSync();
+      expect(
+          RegExp(r'^## INFRASTRUCTURE$', multiLine: true).allMatches(artifact),
+          hasLength(1),
+          reason: 'a re-run must replace its ## INFRASTRUCTURE part');
+    },
+        skip: Platform.isWindows || !_onPath('bash') || !_onPath('git')
+            ? 'needs bash and git'
+            : false);
   });
+}
+
+bool _onPath(String tool) {
+  try {
+    return Process.runSync(tool, ['--version']).exitCode == 0;
+  } on ProcessException {
+    return false;
+  }
 }

@@ -147,7 +147,25 @@ and:
    secrets, thresholds in `RULES.md`, a non-negotiable of the repository's `CLAUDE.md`). Either one →
    **stop**: label the ticket `audit-needs-human` and comment why.
 3. Implements the minimum change for the finding. No drive-by edits, no new features, no `RULES.md` or
-   threshold changes.
+   threshold changes. A dependency finding (a bump, an override, a removal) is edited by hand in its
+   manifest (the `package.json` dependency, or the override in `pnpm-workspace.yaml` or `package.json`)
+   to the version the ticket's suggested fix names, or the entry is removed. Then the lockfile at the
+   repository root that the manifest belongs to is regenerated with its package manager:
+
+   - `pnpm-lock.yaml` → `pnpm install --lockfile-only --ignore-scripts`;
+   - `package-lock.json` → `npm install --package-lock-only --ignore-scripts`;
+   - anything else (`yarn.lock`, `pubspec.lock`, no lockfile) → no command: **stop**, label the ticket
+     `audit-needs-human` and comment "no lockfile command for <file>".
+
+   Never `pnpm update` or `npm update` without a package name, never `--force`. The lockfile's diff
+   counts toward step 5's 400 lines.
+
+   Both commands write only the lockfile: they install nothing and run no lifecycle script. The
+   worktree starts without `node_modules`, so this step never runs the new version's code. With pnpm
+   11, the first `verify` command of step 5 that runs a script through pnpm (`pnpm build`, `pnpm test`)
+   installs from the new lockfile first (pnpm's default `verify-deps-before-run: install`), and that
+   install runs the build scripts the repository allows (`allowBuilds`): the gates exercise the new
+   version, and its allowed scripts run there, not in this step.
 4. Commits everything as `<type>(<scope>): <KEY>-n <what>` (see `git-commit-format`).
 5. Runs the gate script on that commit:
 

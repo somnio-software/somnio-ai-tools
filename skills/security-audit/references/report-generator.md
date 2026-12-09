@@ -1,6 +1,6 @@
 # Security Report Generator
 
-> Synthesize all security findings into a comprehensive security audit report with quantitative scoring, severity classifications, and actionable recommendations. MUST follow the exact 12-section structure from assets/report-template.md. Every section in the template is MANDATORY. Do not merge, skip, or rename sections. Scored detail sections (3-7) MUST be dynamically ordered by score ascending.
+> Synthesize all security findings into a comprehensive security audit report with quantitative scoring, severity classifications, and actionable recommendations. MUST follow the exact 12-section structure from assets/report-template.md. Every section in the template is MANDATORY, except the unnumbered `## Infrastructure`, which follows its own presence rule (INFRASTRUCTURE SECTION below). Do not merge, skip, or rename sections. Scored detail sections (3-7) MUST be dynamically ordered by score ascending.
 
 ---
 
@@ -30,6 +30,10 @@ MANDATORY REPORT STRUCTURE (12 sections):
 9. Remediation Priority Matrix
 10. Project Detection Results
 11. Appendix: Evidence Index
+Infrastructure (unnumbered `## Infrastructure`, not scored, only when
+   step_07 says TERRAFORM_FILES above 0; placed between 11. Appendix:
+   Evidence Index and Appendix: Scoring Methodology; see INFRASTRUCTURE
+   SECTION)
 Appendix: Scoring Methodology (unnumbered `## Appendix: Scoring Methodology`,
    placed between 11. Appendix: Evidence Index and 12. Report Metadata,
    so Report Metadata stays the last block; carries the area weights and
@@ -62,7 +66,9 @@ artifact by its step-number prefix:
 - step_06_* (outdated count, deprecated count and list, dependency age
   evidence)
 - step_07_* (Trivy scan; if INSTALLED and used, apply +15 Security
-  Automation bonus)
+  Automation bonus. Its last part, `## INFRASTRUCTURE`, feeds the
+  unnumbered Infrastructure section, Section 8 and Section 10, and is
+  not scored: see INFRASTRUCTURE SECTION)
 - step_08_* (SAST OWASP findings, plus Firebase App Check status if
   Firebase Auth is detected — flag as MEDIUM if enforcement is UNENFORCED
   or UNVERIFIED — and SMS region policy status if phone sign-in is
@@ -201,7 +207,8 @@ Step A - Extract scoring data from each artifact:
   - From step_06: outdated dep count (authoritative if more detailed
     than step_05), deprecated dep count, deprecated package list
   - From step_07: Trivy INSTALLED and used (apply +15 Security
-    Automation bonus); Trivy findings if any
+    Automation bonus); Trivy findings if any. The `## INFRASTRUCTURE`
+    part adds nothing to any score
   - From step_08: SAST OWASP findings (SQL injection, XSS, path
     traversal) and, if Firebase Auth is in use, App Check status
     (code-level presence and live enforcement: ENFORCED/UNENFORCED/
@@ -285,12 +292,60 @@ Executive Summary (Section 2):
 - Must include "Overall Score: [Score]/100 ([Label])"
 - Must include Top Findings and Priority Recommendations
 
+INFRASTRUCTURE SECTION (unnumbered `## Infrastructure`, not scored):
+- Source: the `## INFRASTRUCTURE` part of the step_07_* artifact(s), in the
+  format of references/trivy.md (OUTPUT FORMAT item 4). Read it; never
+  re-run, re-derive or complete it.
+- Presence: write the section in every run where that part says
+  TERRAFORM_FILES above 0, also when it has no rows and when the static
+  scan did not run. Omit it entirely when it says
+  `INFRASTRUCTURE: NOT_APPLICABLE`. If step_07 has no `## INFRASTRUCTURE`
+  part, omit the section and say so in the Section 10 bullet.
+- Placement: after 11. Appendix: Evidence Index, before the unnumbered
+  "## Appendix: Scoring Methodology". Never numbered: it is not a 13th
+  section, and 12. Report Metadata stays the last block.
+- First line: "**Terraform files:** N · **Static scan:** S", where N is
+  TERRAFORM_FILES and S is the text after "STATIC_STATUS: " as written
+  (OK, NOT_INSTALLED, or FAILED with its reason).
+- Then the table `| Rule | Severity | File | Title |`, one row per
+  artifact row (the STATIC_ROWS rows, then the DECLARED_ROWS rows), in
+  the artifact's order. Split each artifact row on its first three `|`:
+  ID, Severity, file:line, and the rest is the Title. Copy each field as
+  written: no rewording, reordering, merging, added backticks or bold,
+  keeping the backticks the INFRA-001 title has. An INFRA-001 row says
+  what the infra docs describe, not what the live GCP project holds (a
+  doc naming a rule already deleted raises one too): never present it
+  as a rule seen in GCP.
+- STATIC_STATUS NOT_INSTALLED or FAILED means the static scan did not
+  run. The table then starts with this fixed row, its bracket replaced
+  by that status, followed by the INFRA-001 rows; never write it as a
+  clean scan:
+  | - | - | - | Static scan did not run: [NOT_INSTALLED or FAILED reason] |
+- STATIC_STATUS OK with STATIC_ROWS=0 and DECLARED_ROWS=0: the table
+  holds only this fixed row:
+  | - | - | - | No infrastructure findings |
+- Not scored: the five areas, their weights, the Overall Score and the
+  Section 1 table are the same as without this section.
+- Section 8: each artifact row (never a fixed row) is also listed once
+  under its severity, CRITICAL under HIGH, as
+  "N. [Rule] — [file:line] — [Title] — Source: infra", the three fields
+  copied from the table. The weekly triage fingerprints a finding from
+  its source (the audit type, `security`), rule, file and title: any
+  other wording opens a duplicate ticket.
+- Totals: those rows count as findings at the severity they are listed
+  under in Section 8, in Report Metadata "Total findings" and in the
+  score history "findings". The two fixed rows count nowhere.
+- Section 10 bullet "Infrastructure as code": "Terraform (N tracked .tf
+  files)", or "None (no tracked .tf files)" for NOT_APPLICABLE.
+
 FORMATTING RULES:
 - USE MARKDOWN SYNTAX: Use ## headings, **bold**, `backtick` paths
 - USE BOLD: Bold the field label only; never bold the numeric value after `**Score:**`.
 - USE CODE BLOCKS: Backticks for file paths and inline code
 - USE TABLES: Markdown pipe tables wherever the template renders one
-- SECTION HEADERS: Use "## X. Section Name"; subsections use "### Name"
+- SECTION HEADERS: Use "## X. Section Name"; subsections use "### Name".
+  The two unnumbered blocks, "## Infrastructure" and
+  "## Appendix: Scoring Methodology", never carry a number
 - BULLET POINTS: Use "- " for all lists
 - NUMBERED LISTS: Use "1. ", "2. " format
 - SEVERITY: Always format as "**[HIGH]** — [Finding]" (also MEDIUM, LOW), as the template does
@@ -298,7 +353,11 @@ FORMATTING RULES:
 
 VALIDATION CHECKLIST:
 Before finalizing the report, verify:
-- All 12 sections are present
+- All 12 numbered sections are present
+- "## Infrastructure" is present, unnumbered, between 11 and the
+  Scoring Methodology appendix exactly when step_07 says TERRAFORM_FILES
+  above 0; its rows match the artifact field by field, and each finding
+  row appears once in Section 8 with "Source: infra"
 - Section 1 (Security Scoring Breakdown) is a `| Area | Score |` table with 5 area rows + the Overall Score row + the Security Posture line, and no extra columns
 - All 5 scored sections (3-7) have Score line with [Score]/100 ([Label])
 - All scored sections have Description/Score/Score Breakdown/Key Findings/Evidence/Risks/Recommendations
@@ -330,4 +389,5 @@ write reports/.history/last_security_scores.json with:
     "supplyChainIntegrity": N, "securityAutomation": N },
   "findings": { "high": N, "medium": N, "low": N },
   "projectType": "[string]" }
+"findings" holds the Section 8 counts, Infrastructure rows included.
 Run: mkdir -p reports/.history
