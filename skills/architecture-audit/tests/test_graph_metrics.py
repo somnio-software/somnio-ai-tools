@@ -993,9 +993,12 @@ class RootPlacement(Case):
                                              ('lib', 'shared-common', 'no', 'lib', '-'),
                                              ('root', 'root', 'no', 'app/__init__.py', '-')])
         self.assertEqual((mixed['sites'], mixed['directories']), (0, []))
-        self.assertEqual(mixed['indexFiles'], [{'file': 'app/__init__.py', 'module': 'root'},
-                                               {'file': 'pkg/__init__.py', 'module': 'marker'},
-                                               {'file': 'web/index.ts', 'module': 'barrel'}])
+        self.assertEqual(mixed['indexFiles'], [{'file': 'app/__init__.py', 'module': 'root', 'directory': 'app',
+                                                'rootFiles': 0, 'otherFiles': 0},
+                                               {'file': 'pkg/__init__.py', 'module': 'marker', 'directory': 'pkg',
+                                                'rootFiles': 2, 'otherFiles': 0},
+                                               {'file': 'web/index.ts', 'module': 'barrel', 'directory': 'web',
+                                                'rootFiles': 2, 'otherFiles': 0}])
 
     def test_an_index_beside_a_root_index_is_listed_even_with_no_other_root_file(self):
         mixed, _, _ = self.placement(['web/index.ts', 'web/index.tsx', 'lib/index.ts'],
@@ -1003,8 +1006,18 @@ class RootPlacement(Case):
                                       ('shell', 'shared-common', 'no', 'web/index.tsx', '-'),
                                       ('lib', 'shared-common', 'no', 'lib', '-')])
         self.assertEqual((mixed['sites'], mixed['indexFiles']),
-                         (0, [{'file': 'web/index.ts', 'module': 'root'},
-                              {'file': 'web/index.tsx', 'module': 'shell'}]))
+                         (0, [{'file': 'web/index.ts', 'module': 'root', 'directory': 'web', 'rootFiles': 0, 'otherFiles': 0},
+                              {'file': 'web/index.tsx', 'module': 'shell', 'directory': 'web',
+                               'rootFiles': 0, 'otherFiles': 0}]))
+
+    def test_an_index_file_reports_the_side_sizes_of_a_directory_that_is_not_mixed_without_it(self):
+        mixed, _, _ = self.placement(['app/__init__.py', 'app/a.py', 'app/b.py'],
+                                     [('root', 'root', 'no', 'app/__init__.py', '-'),
+                                      ('a', 'feature', 'no', 'app/a.py', '-'),
+                                      ('kit', 'shared-common', 'no', 'app/b.py', '-')])
+        self.assertEqual((mixed['sites'], mixed['directories']), (0, []))
+        self.assertEqual(mixed['indexFiles'], [{'file': 'app/__init__.py', 'module': 'root', 'directory': 'app',
+                                                'rootFiles': 0, 'otherFiles': 2}])
 
     def test_names_that_only_start_with_index_still_count(self):
         files = ['web/main.ts', 'web/app.ts', 'web/index_page.ts', 'lib/a.dart', 'lib/b.dart', 'lib/indexer.dart']

@@ -42,7 +42,8 @@ python3 reports/.artifacts/architecture-audit/data/graph_metrics.py metrics \
   pattern on the repo-relative path (`*` also matches `/`), so quote it.
   They only leave the mixed-directory count of the composition root; their
   edges stay. The script warns about a glob that matches no file: fix the
-  glob in the module map and rerun.
+  glob in the framework-placed files list of the step 1 artifact and
+  rerun.
 - Do not edit the script: the thresholds assume exactly its definitions.
 - For `--lang none` (any other stack), first write `data/edges.in.tsv`
   yourself, one edge per line: `<source file>\t<target file>\t<line>`,
@@ -137,7 +138,9 @@ them (one decimal).
   index files (`__init__.py`, `index.*`) and the `--fixed-location` files
   sit on neither side; `indexFiles` lists the markers and index files set
   aside where they could matter (root files, or in a directory holding
-  one), for step 3 to check, and `fixedLocation` the globs passed.
+  one), each with its directory and that directory's counts of root and
+  other handwritten files (`rootFiles`, `otherFiles`), for step 3 to check
+  and recount, and `fixedLocation` the globs passed.
   `rootOnlyImported` lists the shared-common and
   shared-domain modules that the root imports and no other module does,
   with their handwritten and generated file counts: candidates step 3

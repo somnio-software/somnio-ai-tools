@@ -115,7 +115,11 @@ For every `root` row in `data/module_map.tsv`:
   The script sets aside package markers and index files by name
   (`indexFiles`): put back each one that holds more than re-exports or
   package marking (an entry point, an app factory such as Flask's
-  `create_app` in `__init__.py`). Remove any other file on either side
+  `create_app` in `__init__.py`). Each entry carries its `directory` and
+  that directory's `rootFiles` and `otherFiles` counts without the index
+  files; a put-back file adds one to the side of its module (the root's
+  side for a root file), also in a directory that was not listed as mixed.
+  Remove any other file on either side
   that only re-exports (a Dart barrel). Recount the smaller side after
   either change (the other modules' side on a tie), say so, and use the
   recount from here on.
