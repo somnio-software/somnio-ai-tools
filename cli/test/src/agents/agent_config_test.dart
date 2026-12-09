@@ -534,25 +534,38 @@ void main() {
 
       test('kimi compares directories, not their spelling', () {
         // macOS reaches /Users/x also as /System/Volumes/Data/Users/x, a
-        // spelling path resolution leaves alone; needs a folder under /Users.
+        // spelling path resolution leaves alone. It needs a real git root
+        // under /Users above the working directory, so the test borrows the
+        // checkout it runs in instead of writing into it.
         const firmlink = '/System/Volumes/Data';
-        final underUsers = Directory.current.path.startsWith('/Users/');
-        if (!underUsers || !Directory(p.join(firmlink, 'Users')).existsSync()) {
-          markTestSkipped('no $firmlink spelling of the working directory');
+        final cwd = Directory.current.path;
+        var checkout = cwd;
+        while (FileSystemEntity.typeSync(p.join(checkout, '.git')) ==
+                FileSystemEntityType.notFound &&
+            p.dirname(checkout) != checkout) {
+          checkout = p.dirname(checkout);
+        }
+        final reason = switch ((cwd, checkout)) {
+          _ when !cwd.startsWith('/Users/') => 'not under /Users',
+          _ when !Directory(p.join(firmlink, 'Users')).existsSync() =>
+            'no $firmlink on this system',
+          _ when checkout == cwd => 'the working directory is the git root',
+          _ when p.dirname(checkout) == checkout => 'no git checkout above it',
+          _ => null,
+        };
+        if (reason != null) {
+          markTestSkipped('needs a git checkout above the working '
+              'directory under $firmlink: $reason');
           return;
         }
-        final root = Directory.current.createTempSync('git_root_firmlink_');
-        addTearDown(() => root.deleteSync(recursive: true));
-        Directory(p.join(root.path, '.git')).createSync();
-        final child = Directory(p.join(root.path, 'a'))..createSync();
 
         final path = AgentRegistry.findById('kimi')!.resolvedScopedInstallPath(
           scope: InstallScope.project,
-          home: '$firmlink${root.path}',
-          projectRoot: child.path,
+          home: '$firmlink$checkout',
+          projectRoot: cwd,
         );
 
-        expect(path, p.join(child.path, '.kimi-code', 'skills'));
+        expect(path, p.join(cwd, '.kimi-code', 'skills'));
       });
 
       test('kimi sees through a home that is a symlink to the git root', () {
