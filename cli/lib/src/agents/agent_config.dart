@@ -620,13 +620,17 @@ String _gitRootOf(String path) {
   }
 }
 
-/// Whether [a] and [b] are the same directory, by filesystem identity where
-/// both exist (macOS reaches one folder as both `/Users/x` and
-/// `/System/Volumes/Data/Users/x`, which no path resolution unifies).
+/// Whether [a] and [b] are the same directory: the same real path, or, where
+/// both exist, the same filesystem entry (macOS reaches one folder as both
+/// `/Users/x` and `/System/Volumes/Data/Users/x`, which path resolution
+/// leaves apart).
 bool _isSameDirectory(String a, String b) {
+  final realA = realPathOf(a);
+  final realB = realPathOf(b);
+  if (realA == realB) return true;
   try {
-    return FileSystemEntity.identicalSync(a, b);
+    return FileSystemEntity.identicalSync(realA, realB);
   } on FileSystemException {
-    return realPathOf(a) == realPathOf(b);
+    return false;
   }
 }

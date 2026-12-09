@@ -555,6 +555,16 @@ void main() {
         expect(path, p.join(child.path, '.kimi-code', 'skills'));
       });
 
+      test('kimi sees through a home that is a symlink to the git root', () {
+        Directory(p.join(repo, '.git')).createSync();
+        final link =
+            p.join(Directory(p.dirname(repo)).path, '${p.basename(repo)}_link');
+        Link(link).createSync(repo);
+        addTearDown(() => Link(link).deleteSync());
+
+        expect(project(home: link), p.join(nested, '.kimi-code', 'skills'));
+      });
+
       test('kimi still anchors at a repo nested under home', () {
         Directory(p.join(repo, '.git')).createSync();
         Directory(p.join(repo, 'a', '.git')).createSync();
