@@ -135,9 +135,11 @@ held or tolerated by the check:
   per violation, in the unit named below, holds each one: a new violation
   has no entry and fails. So does an entry per finer key that every new
   violation must add (a file and package for an R8 pair, a module-to-module
-  edge for an R2 cycle). A total, a count per key that spans several
-  violations, and a key coarser than the unit (a source-and-target module
-  pair, or a file, where a new import inside a listed key passes) do not:
+  edge for an R2 cycle). A total, a count per key that can span several
+  violations, a wildcard entry, and a key coarser than the unit (for a
+  file-level site, a source-and-target module pair or a file; for R8
+  containment, a module or a file alone; in each a new import inside a
+  listed key passes) do not:
   a count cannot tell a swap from no change, and K3 treats that as the
   limit of a count baseline, not as growth to forgive. K3 scores a
   baseline that misses growth 2, not 5;
