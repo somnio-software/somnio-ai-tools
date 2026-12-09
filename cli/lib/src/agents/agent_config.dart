@@ -437,8 +437,8 @@ class AgentConfig {
   /// [projectRoot] — even for an agent that has no project location anymore,
   /// so an old one stays removable.
   ///
-  /// [home] is the user's home folder, which [projectInstallAtGitRoot] never
-  /// anchors at.
+  /// [home] is the user's home folder: a git root that is [home] is not the
+  /// project anchor under [projectInstallAtGitRoot].
   List<String> resolvedProjectInstallPaths({
     required String projectRoot,
     required String home,
@@ -481,9 +481,9 @@ class AgentConfig {
   /// The folder a project install under [projectRoot] is anchored at: its
   /// git root with [projectInstallAtGitRoot], otherwise [projectRoot].
   ///
-  /// A git root that is the user's [home] (a dotfiles repository) is skipped:
-  /// anchoring there would put a project install into the agent's global
-  /// folder.
+  /// A git root that is the user's [home] (a dotfiles repository) is skipped
+  /// in favour of [projectRoot]: anchoring there would put a project install
+  /// into the agent's default global folder.
   String _projectAnchor(String projectRoot, String home) {
     if (!projectInstallAtGitRoot) return projectRoot;
     final root = _gitRootOf(projectRoot);
@@ -625,12 +625,23 @@ String _gitRootOf(String path) {
 /// `/Users/x` and `/System/Volumes/Data/Users/x`, which path resolution
 /// leaves apart).
 bool _isSameDirectory(String a, String b) {
-  final realA = realPathOf(a);
-  final realB = realPathOf(b);
+  final realA = _resolvedDirectory(a);
+  final realB = _resolvedDirectory(b);
   if (realA == realB) return true;
   try {
     return FileSystemEntity.identicalSync(realA, realB);
   } on FileSystemException {
     return false;
+  }
+}
+
+/// [path] with its symlinks resolved before any `..` is folded, as the
+/// filesystem does (`<link>/..` is the link target's parent, not the link's);
+/// [realPathOf] when [path] does not exist.
+String _resolvedDirectory(String path) {
+  try {
+    return Directory(path).resolveSymbolicLinksSync();
+  } on FileSystemException {
+    return realPathOf(path);
   }
 }

@@ -565,6 +565,18 @@ void main() {
         expect(project(home: link), p.join(nested, '.kimi-code', 'skills'));
       });
 
+      test('kimi resolves a home spelled through a link and ..', () {
+        Directory(p.join(repo, '.git')).createSync();
+        final link = p.join(p.dirname(repo), '${p.basename(repo)}_child');
+        Link(link).createSync(p.join(repo, 'a'));
+        addTearDown(() => Link(link).deleteSync());
+
+        expect(
+          project(home: '$link/..'),
+          p.join(nested, '.kimi-code', 'skills'),
+        );
+      });
+
       test('kimi still anchors at a repo nested under home', () {
         Directory(p.join(repo, '.git')).createSync();
         Directory(p.join(repo, 'a', '.git')).createSync();
