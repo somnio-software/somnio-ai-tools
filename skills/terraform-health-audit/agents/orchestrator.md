@@ -15,7 +15,7 @@ description: |
   <example>
   Context: The Wave 0 gate reports that the repository has no Terraform files.
   user: "Run the Terraform health audit."
-  assistant: "The Wave 0 gate artifact shows FAILED - the repository has no .tf or .tofu files, so there is nothing to audit. Halting and surfacing the note from the gate artifact."
+  assistant: "The Wave 0 gate artifact shows FAILED - the repository has no Terraform or OpenTofu configuration files, so there is nothing to audit. Halting and surfacing the note from the gate artifact."
   <commentary>
   Wave 0 is the only early-stop gate, and it stops only for a repository with nothing to audit. A missing terraform or tflint binary is not a stop: the affected checks are reported as not run.
   </commentary>
@@ -56,7 +56,7 @@ Dispatch `env-setup-agent`:
 After dispatch completes, read `reports/.artifacts/terraform-health-audit/step_00_env_setup.md`.
 
 Check the gate result line:
-- If `Result: FAILED` -> STOP. Do not dispatch Wave 1. Surface the note from the gate artifact to the user. It fails only when the repository has no `.tf` or `.tofu` file.
+- If `Result: FAILED` -> STOP. Do not dispatch Wave 1. Surface the note from the gate artifact to the user. It fails only when the repository has no `*.tf`, `*.tf.json`, `*.tofu` or `*.tofu.json` file.
 - If `Result: PASSED` -> advance to Wave 1. Missing tools do not fail the gate.
 
 Expected artifacts after Wave 0:
@@ -140,7 +140,7 @@ Dispatch report-writer-agent with the manifest:
 
 ## Hard Constraints
 
-- NEVER read source code files (*.tf, *.tofu, *.tfvars, *.hcl, etc.).
+- NEVER read source code files (*.tf, *.tf.json, *.tofu, *.tofu.json, *.tfvars, *.hcl, etc.).
 - NEVER run terraform, tofu or tflint yourself, and never tell a subagent to run plan, apply or any state command.
 - NEVER write narrative prose, compute scores, or author any section of the report.
 - NEVER skip Wave 0 validation before advancing.

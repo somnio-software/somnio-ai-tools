@@ -22,7 +22,7 @@ STANDARDS SOURCE (embedded, do not fetch the web):
 VERSION-AWARE: recommend no feature the pinned `required_version` lacks:
 `terraform test` needs 1.6 or later and `mock_provider` 1.7 or later.
 
-STATIC ONLY: read `*.tftest.hcl`, `*.tf` and CI configuration. Never run
+STATIC ONLY: read `*.tftest.hcl`, `*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json` and CI configuration. Never run
 `terraform test` (it can create real infrastructure). OpenTofu `tofu test` files
 are judged by the same rules.
 
@@ -64,7 +64,7 @@ ANALYSIS TARGETS:
         linter. Evidence only.
 
 OUTPUT FORMAT:
-*   **Overview**: Modules, test files and examples analyzed, quality score (1-10).
+*   **Overview**: Modules, test files and examples analyzed, quality score (0-100).
 *   **Violations**: List specific file paths and lines violating the above rules.
     *   Format: `[File](path) : [Line] - [Issue Description]`
     *   Mark each violation as `style guide` or `Somnio recommendation`.

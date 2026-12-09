@@ -14,12 +14,12 @@ STANDARDS SOURCE (embedded, do not fetch the web):
   https://developer.hashicorp.com/terraform/language/style
 - Rules not stated in those pages are marked "Somnio recommendation".
 
-STATIC ONLY: read `*.tf` files and directory layout. Never run `terraform init`,
+STATIC ONLY: read `*.tf`, `*.tf.json`, `*.tofu` and `*.tofu.json` files (a `.tofu` file overrides a same-named `.tf` file in OpenTofu) and directory layout. Never run `terraform init`,
 `plan`, `apply` or `test`. OpenTofu code is judged by the same rules. Terragrunt
 files are out of scope.
 
 DISCOVERY:
-1. Find every directory containing `*.tf` files (`Glob **/*.tf`).
+1. Find every directory containing `*.tf`, `*.tf.json`, `*.tofu` or `*.tofu.json` files (`Glob **/*.tf`, `**/*.tf.json`, `**/*.tofu`, `**/*.tofu.json`; skip `.terraform/` and `.terragrunt-cache/`).
 2. Classify each: root module (has a backend, provider configuration or is
    applied directly), child module (called by `module "..." { source = ... }`),
    or example (under `examples/`).
@@ -77,7 +77,7 @@ ANALYSIS TARGETS:
     repository root, not inside a nested module.
 
 OUTPUT FORMAT:
-*   **Overview**: Root modules, child modules, files analyzed, quality score (1-10).
+*   **Overview**: Root modules, child modules, files analyzed, quality score (0-100).
 *   **Violations**: List specific file paths and lines violating the above rules.
     *   Format: `[File](path) : [Line] - [Issue Description]`
     *   Mark each violation as `style guide` or `Somnio recommendation`.

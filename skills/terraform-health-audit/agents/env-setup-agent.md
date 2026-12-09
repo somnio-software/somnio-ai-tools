@@ -74,7 +74,7 @@ Write to `reports/.artifacts/terraform-health-audit/step_00_env_setup.md`:
 
 ## Gate Decision
 PASS - the repository holds Terraform or OpenTofu files; analysis waves may proceed.
-| FAIL - no .tf or .tofu file found; there is nothing to audit.
+| FAIL - no *.tf, *.tf.json, *.tofu or *.tofu.json file found; there is nothing to audit.
 
 ## Tools
 terraform: [path | NOT_INSTALLED | NOT_RUN:manager] [version]
@@ -94,6 +94,6 @@ engine: [terraform | tofu | none]
 
 - NEVER install a tool, never run a version manager command, never switch versions.
 - NEVER invent version numbers or tool status.
-- NEVER fail the gate because a tool is missing; fail it only when the repository has no `.tf` or `.tofu` file.
+- NEVER fail the gate because a tool is missing; fail it only when the repository has no `*.tf`, `*.tf.json`, `*.tofu` or `*.tofu.json` file.
 - NEVER run analysis steps - this agent only detects, reports and captures validate output.
 - Every finding must be based on actual runner output.

@@ -13,7 +13,7 @@ STANDARDS SOURCE (embedded, do not fetch the web):
   https://developer.hashicorp.com/terraform/language/style
 - Rules not stated in that page are marked "Somnio recommendation".
 
-STATIC ONLY: read `*.tf`, `*.tfvars`, `.gitignore` and CI configuration files.
+STATIC ONLY: read `*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json`, `*.tfvars`, `.gitignore` and CI configuration files.
 Never run `terraform init`, `state` or `workspace` commands and never read state
 files. Security review (secrets, access policies) is out of scope; refer to
 `security-audit`. Terragrunt is out of scope.
@@ -70,7 +70,7 @@ ANALYSIS TARGETS:
 
 OUTPUT FORMAT:
 *   **Overview**: Root modules, backends and environments analyzed, quality score
-    (1-10).
+    (0-100).
 *   **Violations**: List specific file paths and lines violating the above rules.
     *   Format: `[File](path) : [Line] - [Issue Description]`
     *   Mark each violation as `style guide` or `Somnio recommendation`.

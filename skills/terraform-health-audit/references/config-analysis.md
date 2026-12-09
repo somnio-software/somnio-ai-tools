@@ -10,7 +10,7 @@ section. Read files only; the engine version itself comes from the runner's
 
 EFFICIENCY REQUIREMENTS:
 - Target: 8 or fewer total tool calls for this entire analysis
-- Use batch `grep` across all `.tf` and `.tofu` files, not file-by-file reads
+- Use batch `grep` across all `*.tf`, `*.tf.json`, `*.tofu` and `*.tofu.json` files (skip `.terraform/` and `.terragrunt-cache/`), not file-by-file reads
 - Reference the repository inventory artifact (roots list) when available
 
 FILES TO READ:
@@ -19,8 +19,9 @@ FILES TO READ:
 - `.terraform.lock.hcl` per root
 - `module` blocks: `source` and `version`
 - `.terraform-version`, `.opentofu-version`, `.tool-versions`
-- `.tf` and `.tofu` files (OpenTofu repos may carry `.tofu` files; treat them
-  like `.tf` files)
+- `*.tf`, `*.tf.json`, `*.tofu` and `*.tofu.json` files (treat the `.tofu`
+  forms like the `.tf` forms; in OpenTofu a `.tofu` file overrides a
+  same-named `.tf` file)
 
 CHECKS:
 

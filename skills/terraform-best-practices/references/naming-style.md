@@ -13,7 +13,7 @@ STANDARDS SOURCE (embedded, do not fetch the web):
   https://developer.hashicorp.com/terraform/language/style
 - Rules not stated in that page are marked "Somnio recommendation".
 
-STATIC ONLY: read `*.tf` files. Do not run `terraform fmt` or any other command;
+STATIC ONLY: read `*.tf`, `*.tf.json`, `*.tofu` and `*.tofu.json` files (a `.tofu` file overrides a same-named `.tf` file in OpenTofu; skip `.terraform/` and `.terragrunt-cache/`). Do not run `terraform fmt` or any other command;
 judge formatting by reading. OpenTofu code is judged by the same rules.
 
 ANALYSIS TARGETS:
@@ -69,7 +69,7 @@ ANALYSIS TARGETS:
     is evidence only; do not run the tools.
 
 OUTPUT FORMAT:
-*   **Overview**: Files analyzed, identifiers checked, quality score (1-10).
+*   **Overview**: Files analyzed, identifiers checked, quality score (0-100).
 *   **Violations**: List specific file paths and lines violating the above rules.
     *   Format: `[File](path) : [Line] - [Issue Description]`
     *   Mark each violation as `style guide` or `Somnio recommendation`.

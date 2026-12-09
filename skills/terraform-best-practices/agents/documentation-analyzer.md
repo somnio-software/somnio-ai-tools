@@ -64,7 +64,7 @@ mkdir -p reports/.artifacts/terraform-best-practices
 ```
 
 Structure the artifact exactly as specified in `references/documentation.md` OUTPUT FORMAT section:
-- **Overview**: items analyzed, quality score (1-10)
+- **Overview**: items analyzed, quality score (0-100)
 - **Violations**: list with `[File](path) : [Line] - [Issue Description]` format, each marked `style guide` or `Somnio recommendation`
 - **Compliance**: good examples found
 - **Recommendations**: specific refactoring suggestions

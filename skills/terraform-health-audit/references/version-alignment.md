@@ -20,8 +20,9 @@ STEPS:
    Every count in this step comes from that list.
 
 3. Collect the declared constraints:
-   - `required_version` in each root's `terraform {}` block (`*.tf` and
-     `*.tofu`)
+   - `required_version` in each root's `terraform {}` block (`*.tf`, `*.tf.json`,
+     `*.tofu` and `*.tofu.json`; a `.tofu` file overrides a same-named `.tf`
+     file in OpenTofu)
    - `.terraform-version`, `.opentofu-version` and `.tool-versions`
      (`terraform` / `opentofu` lines) at the repository root and in each root
    - the `terraform_version` input of any setup action in CI (read only)

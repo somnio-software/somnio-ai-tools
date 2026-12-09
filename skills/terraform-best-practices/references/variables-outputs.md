@@ -14,11 +14,11 @@ STANDARDS SOURCE (embedded, do not fetch the web):
   https://developer.hashicorp.com/terraform/language/modules/develop/structure
 - Rules not stated in those pages are marked "Somnio recommendation".
 
-STATIC ONLY: read `*.tf` files. Never run Terraform commands. Security review is
+STATIC ONLY: read `*.tf`, `*.tf.json`, `*.tofu` and `*.tofu.json` files (a `.tofu` file overrides a same-named `.tf` file in OpenTofu; skip `.terraform/` and `.terragrunt-cache/`). Never run Terraform commands. Security review is
 out of scope (use `security-audit`); the `sensitive` flag is noted here only as a
 declared-interface attribute.
 
-DISCOVERY: Grep `variable "` and `output "` blocks across all `*.tf` files and
+DISCOVERY: Grep `variable "` and `output "` blocks across all `*.tf`, `*.tf.json`, `*.tofu` and `*.tofu.json` files and
 read each block.
 
 ANALYSIS TARGETS:
@@ -70,7 +70,7 @@ ANALYSIS TARGETS:
     suffice; no outputs that merely echo inputs.
 
 OUTPUT FORMAT:
-*   **Overview**: Variables and outputs analyzed, quality score (1-10).
+*   **Overview**: Variables and outputs analyzed, quality score (0-100).
 *   **Violations**: List specific file paths and lines violating the above rules.
     *   Format: `[File](path) : [Line] - [Issue Description]`
     *   Mark each violation as `style guide` or `Somnio recommendation`.

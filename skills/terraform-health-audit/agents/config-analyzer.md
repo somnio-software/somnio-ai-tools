@@ -61,7 +61,7 @@ If the reference file is unavailable, perform the analysis using the process abo
 - Never invent resources, variables, backends or files. If something is missing, report "Not found" with an impact assessment.
 - Security (secrets, IAM, misconfigurations, `sensitive`, OIDC) is not scored here; leave it to `security-audit`.
 - Never recommend CODEOWNERS or SECURITY.md files, and never recommend a feature the pinned `required_version` lacks.
-- Treat `.tofu` files like `.tf` files.
+- Treat `*.tofu` and `*.tofu.json` like `*.tf` and `*.tf.json`; a `.tofu` file overrides a same-named `.tf` file in OpenTofu. Skip `.terraform/` and `.terragrunt-cache/`.
 
 ## Output Format
 
@@ -73,7 +73,7 @@ Structure your output as the "OUTPUT FORMAT" list in `references/config-analysis
 
 ## Edge Cases
 
-- **No `.tf` files in scope**: report "Not applicable" and stop after one call.
-- **OpenTofu repository**: treat `.tofu` files like `.tf` files; the engine is whatever the runner reports.
+- **No configuration files in scope** (`*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json`; skip `.terraform/` and `.terragrunt-cache/`): report "Not applicable" and stop after one call.
+- **OpenTofu repository**: treat `*.tofu` and `*.tofu.json` like `*.tf` and `*.tf.json`; in OpenTofu a `.tofu` file overrides a same-named `.tf` file; the engine is whatever the runner reports.
 - **Terragrunt**: out of scope; note `terragrunt.hcl` files and do not audit them.
 - **Tool missing**: report it and drop the dependent checks; never install anything.
