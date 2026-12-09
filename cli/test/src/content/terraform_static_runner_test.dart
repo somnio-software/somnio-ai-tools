@@ -1073,6 +1073,20 @@ void main() {
           'envs/dev/.tflint.hcl',
           'a.tfvars.sample',
           'x.tfstate.backup',
+          '.ENV',
+          '.envrc',
+          '.env-prod',
+          'a.tfvars.bak',
+          'Prod.TFVARS',
+          'id_rsa',
+          'x.p12',
+          'x.pfx',
+          '.terraformrc',
+          'terraform.rc',
+          'credentials.tfrc.json',
+          '.TFLINT.HCL',
+          'x.tfvars.example',
+          'x.tfvars.sample',
         ]) {
           sandbox.write(name, 'secret\n');
         }
@@ -1091,6 +1105,8 @@ void main() {
           './envs/dev/main.tf',
           './a.tfvars.example',
           './a.tfvars.sample',
+          './x.tfvars.example',
+          './x.tfvars.sample',
         });
       }, skip: skipReason);
 
@@ -1154,20 +1170,173 @@ void main() {
         expect(result.stderr, 'symlinks_removed=2\nunreadable_skipped=0\n');
       }, skip: skipReason);
 
-      test('a path containing a newline is refused and left out of the copy',
-          () {
-        sandbox.write('bad\nname.tf', 'resource "null_resource" "n" {}\n');
+      for (final (label, name) in [
+        ('newline', 'bad\nname.tf'),
+        ('carriage return', 'bad\rname.tf'),
+      ]) {
+        test('a path containing a $label is refused and left out of the copy',
+            () {
+          sandbox.write(name, 'resource "null_resource" "n" {}\n');
+
+          final result = runScript(['validate']);
+
+          expect(
+            _lines(result),
+            contains(
+              'REFUSED: 1 path(s) containing a newline or a carriage return '
+              'were left out of the copy',
+            ),
+          );
+          final files = sandbox
+              .calls()
+              .firstWhere((c) => c.args.first == 'init')
+              .copiedFiles;
+          expect(files.where((f) => f.contains('name.tf')), isEmpty);
+        }, skip: skipReason);
+      }
+
+      test('a newline name inside a pruned directory is not reported', () {
+        sandbox.write('node_modules/bad\nname.tf', 'x\n');
 
         final result = runScript(['validate']);
 
+        expect(result.exitCode, 0, reason: '${result.stderr}');
         expect(
-          _lines(result),
-          contains(
-            'REFUSED: 1 path(s) containing a newline were left out of the '
-            'copy',
-          ),
+          _lines(result).where((l) => l.startsWith('REFUSED')),
+          isEmpty,
         );
       }, skip: skipReason);
+
+      test('a name containing a backslash is copied unchanged', () {
+        sandbox.write(r'back\slash.tf', 'resource "null_resource" "b" {}\n');
+
+        runScript(['validate']);
+
+        final files = sandbox
+            .calls()
+            .firstWhere((c) => c.args.first == 'init')
+            .copiedFiles;
+        expect(files, contains(r'./back\slash.tf'));
+      }, skip: skipReason);
+
+      final isRootUser = !Platform.isWindows &&
+          (Process.runSync('id', ['-u']).stdout as String).trim() == '0';
+      final chmodSkip = skipReason ??
+          (isRootUser ? 'root reads files regardless of mode' : null);
+
+      for (final name in [
+        'reports/.artifacts/other/locked.log',
+        'terraform.tfvars',
+        '.ENV',
+      ]) {
+        test(
+            'an unreadable $name is excluded before reading, so it is not '
+            'counted as skipped', () {
+          sandbox.write(name, 'secret\n');
+          final locked = p.join(sandbox.fixture, name);
+          Process.runSync('chmod', ['000', locked]);
+          addTearDown(() => Process.runSync('chmod', ['644', locked]));
+
+          final result = runScript(['roots']);
+
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          expect(
+            (result.stderr as String).split('\n'),
+            contains('unreadable_skipped=0'),
+          );
+        }, skip: chmodSkip);
+      }
+
+      test(
+          'an unreadable directory is counted as skipped and nothing under '
+          'it is copied', () {
+        sandbox.write(
+            'envs/prod/main.tf', 'terraform {\n  backend "s3" {}\n}\n');
+        final locked = p.join(sandbox.fixture, 'envs/prod');
+        Process.runSync('chmod', ['000', locked]);
+        addTearDown(() => Process.runSync('chmod', ['755', locked]));
+
+        final result = runScript(['validate']);
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        final count = RegExp(r'^unreadable_skipped=(\d+)$', multiLine: true)
+            .firstMatch(result.stdout as String)
+            ?.group(1);
+        expect(int.parse(count!), greaterThanOrEqualTo(1));
+        final files = sandbox
+            .calls()
+            .firstWhere((c) => c.args.first == 'init')
+            .copiedFiles;
+        expect(files.where((f) => f.contains('envs/prod')), isEmpty);
+      }, skip: chmodSkip);
+
+      group('tar failures', () {
+        // The runner is copied with a `tar` shell function in front of the
+        // system tar that mimics what tar reports in each scenario.
+        const fakeTar = r'''
+tar() {
+  case $1 in -cf) ;; *) command tar "$@"; return ;; esac
+  for last; do :; done
+  case $FAKE_TAR in
+    vanished)
+      grep -v '^\./main\.tf$' "$last" >"$last.f"
+      command tar -cf "$2" --no-recursion -T "$last.f"
+      echo 'tar: ./main.tf: Cannot stat: No such file or directory' >&2
+      echo 'tar: Exiting with failure status due to previous errors' >&2
+      return 2 ;;
+    null)
+      : | command tar -cf "$2" --no-recursion -T /dev/null
+      echo 'tar: (null): Cannot stat: No such file or directory' >&2
+      return 1 ;;
+    unknown)
+      command tar -cf "$2" --no-recursion -T "$last"
+      echo 'tar: Unrecognized archive format' >&2
+      return 1 ;;
+  esac
+}
+''';
+
+        ProcessResult runWithFakeTar(String mode) {
+          final extracted = sandbox.extract(extractionCommand!);
+          expect(extracted.exitCode, 0, reason: '${extracted.stderr}');
+          final script = File(p.join(sandbox.fixture, _scriptPath));
+          final original = script.readAsStringSync();
+          final patched = original.replaceFirst(
+            '\nexport PATH\n',
+            '\nexport PATH\n$fakeTar',
+          );
+          expect(patched, isNot(original), reason: 'anchor not found');
+          script.writeAsStringSync(patched);
+          return sandbox.run(['validate'], env: {'FAKE_TAR': mode});
+        }
+
+        test('a listed file that vanished while archiving is tolerated', () {
+          final result = runWithFakeTar('vanished');
+
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          final files = sandbox
+              .calls()
+              .firstWhere((c) => c.args.first == 'init')
+              .copiedFiles;
+          expect(files, isNot(contains('./main.tf')));
+          expect(files, contains('./envs/dev/main.tf'));
+        }, skip: skipReason);
+
+        for (final (mode, why) in [
+          ('null', 'a (null) entry with an empty archive'),
+          ('unknown', 'an unrecognised stderr line'),
+        ]) {
+          test('$why is fatal', () {
+            final result = runWithFakeTar(mode);
+
+            expect(result.exitCode, 1);
+            expect(
+              sandbox.calls().where((c) => c.args.first == 'init'),
+              isEmpty,
+            );
+          }, skip: skipReason);
+        }
+      });
 
       for (final subcommand in ['fmt', 'validate', 'tflint']) {
         test(

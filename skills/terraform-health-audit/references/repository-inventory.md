@@ -13,6 +13,7 @@ EFFICIENCY REQUIREMENTS:
 - Use batch `find`/`ls`/`grep -c` commands; do not read every file
 - Get the root list from the runner, so the counts agree with the other steps:
   extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `/bin/sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`
+- If the runner's note lines show `unreadable_skipped` above 0 or a `REFUSED` line, report reduced coverage (some files or directories were not read), never a clean pass
 - Never call terraform, tofu or tflint directly
 
 IMPORTANT: Apply REASONABLE production standards. A small single-root repo

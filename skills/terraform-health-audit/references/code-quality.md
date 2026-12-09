@@ -23,6 +23,7 @@ EXECUTION:
      followed by the issues
    - `failed` and `not_run` mean the check did not run for that root
 3. Read the `validate` diagnostics recorded by `version-validator.md`.
+4. If the runner's note lines show `unreadable_skipped` above 0 or a `REFUSED` line, report the Code Quality result as reduced coverage (some files or directories were not read), never as a clean pass.
 
 CHECKS:
 

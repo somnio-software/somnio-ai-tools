@@ -26,6 +26,8 @@ STEPS:
 3. Record `providers_downloaded` as printed. Never repeat the runner's
    initialization by hand and never run `init` with a backend.
 
+   If the note lines show `unreadable_skipped` above 0 or a `REFUSED` line, report reduced coverage (some files or directories were not read), never a clean pass.
+
 4. A root with `init_failed` or `not_run` is not a defect of the repository:
    that root is not scored for `validate`; list it in Key Findings. The Code
    Quality 84 cap applies only if `validate` ran for no root (see
