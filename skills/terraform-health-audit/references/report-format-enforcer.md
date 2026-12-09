@@ -161,6 +161,7 @@ Immediately below the scorecard table, in this exact order:
 - Child (reusable) modules count: [Count]
 - Resources / data sources: [Count] / [Count]
 - Providers: [Count and names]
+- Providers downloaded for validate: [list from the runner's `providers_downloaded` line, or none]
 - `.tf` files: [Count]
 - Test files: [Count]
 - `required_version` constraint: [Constraint per root, or none]

@@ -19,11 +19,14 @@ STANDARDS SOURCE (embedded, do not fetch the web):
   `expect_failures`) are Somnio recommendations built on the native
   `terraform test` framework; mark them as such in findings.
 
+VERSION-AWARE: recommend no feature the pinned `required_version` lacks:
+`terraform test` needs 1.6 or later and `mock_provider` 1.7 or later.
+
 STATIC ONLY: read `*.tftest.hcl`, `*.tf` and CI configuration. Never run
 `terraform test` (it can create real infrastructure). OpenTofu `tofu test` files
 are judged by the same rules.
 
-DISCOVERY: `Glob **/*.tftest.hcl` and `**/*.tftest.json`, `**/examples/**`,
+DISCOVERY: `Glob **/*.tftest.hcl`, `**/*.tftest.json` and `**/*.tofutest.hcl`, `**/examples/**`,
 `**/tests/**`; grep CI files (`.github/workflows`, `.gitlab-ci.yml`, etc.) for
 `terraform test`, `tofu test`, `terraform validate`, `tflint`.
 

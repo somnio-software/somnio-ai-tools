@@ -1,12 +1,12 @@
 ---
 name: env-setup-agent
 description: |
-  Use this agent to execute the Wave 0 environment detection for a Terraform/OpenTofu health audit: detect which engines and linters are available (never install them), report version mismatches (never switch versions), and run the offline validate for every root through the fixed runner. Emits a structured gate artifact that the orchestrator checks before advancing to analysis waves.
+  Use this agent to execute the Wave 0 environment detection for a Terraform/OpenTofu health audit: detect which engines and linters are available (never install them), report version mismatches (never switch versions), and run the static validate (no backend, no state, no plan/apply) for every root through the fixed runner. Emits a structured gate artifact that the orchestrator checks before advancing to analysis waves.
 
   <example>
   Context: The orchestrator kicks off the Terraform health audit and must complete Wave 0 before any analysis begins.
   user: "Run the Terraform health audit on this project."
-  assistant: "I will run Wave 0: detect terraform, tofu, tflint and terraform-docs through the runner, compare the engine version with required_version and the pin files, and run the offline validate for every root. Nothing is installed."
+  assistant: "I will run Wave 0: detect terraform, tofu, tflint and terraform-docs through the runner, compare the engine version with required_version and the pin files, and run the static validate for every root. Nothing is installed."
   <commentary>
   Wave 0 is strictly sequential. The env-setup-agent owns all three sub-steps and emits a single gate artifact.
   </commentary>
@@ -50,7 +50,7 @@ Read and follow ALL instructions in `references/tool-installer.md`. Save to `rep
 
 Read and follow ALL instructions in `references/version-alignment.md`. Save to `reports/.artifacts/terraform-health-audit/step_02_version_alignment.md`. It reports mismatches and never switches versions.
 
-### Sub-Step 0c - Offline Validate
+### Sub-Step 0c - Static Validate
 
 Read and follow ALL instructions in `references/version-validator.md`. Save to `reports/.artifacts/terraform-health-audit/step_03_version_validator.md`. A root whose status is `init_failed` or `not_run` is recorded with its reason; it is not a failure of the gate.
 
@@ -70,7 +70,7 @@ Write to `reports/.artifacts/terraform-health-audit/step_00_env_setup.md`:
 ## Sub-Step Results
 - 0a Tool Detection: DONE - [engine and version | engine none]
 - 0b Version Alignment: DONE - [aligned | N mismatches | not pinned]
-- 0c Offline Validate: DONE - [N of M roots ok | not run: reason]
+- 0c Static Validate: DONE - [N of M roots ok | not run: reason]
 
 ## Gate Decision
 PASS - the repository holds Terraform or OpenTofu files; analysis waves may proceed.
@@ -80,7 +80,7 @@ PASS - the repository holds Terraform or OpenTofu files; analysis waves may proc
 terraform: [path | NOT_INSTALLED | NOT_RUN:manager] [version]
 tofu: [path | NOT_INSTALLED | NOT_RUN:manager] [version]
 tflint: [path | NOT_INSTALLED | NOT_RUN:manager] [version]
-terraform_docs: [path | NOT_INSTALLED] (detected only, never run)
+terraform_docs: [path | NOT_INSTALLED | NOT_RUN:manager] unknown (never executed)
 engine: [terraform | tofu | none]
 
 ## Checks That Will Not Run

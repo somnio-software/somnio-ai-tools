@@ -20,6 +20,9 @@ ANALYSIS TARGETS:
     *   Set a minimum Terraform version with `required_version`.
     *   The style guide places a single `terraform` block in `terraform.tf`.
     *   Flag configurations with no `required_version`.
+    *   Version-aware: recommend no feature the pinned `required_version`
+        lacks (`terraform test` 1.6+, `mock_provider` 1.7+, `moved` 1.1+,
+        S3 `use_lockfile` 1.10+).
 
 2.  **Provider Requirements** (HashiCorp):
     *   Pin provider versions in `required_providers`.

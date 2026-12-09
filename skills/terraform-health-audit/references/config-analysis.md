@@ -69,5 +69,5 @@ or two unpinned module sources, lock files missing for one root.
 Weak (0-69): no `required_version`, implicit providers, no lock files,
 module sources on floating branches, no pinning of any kind.
 
-If check 1 could not run, drop it, re-weight the others and cap the section
-at 84, as `report-generator.md` describes.
+If check 1 was dropped entirely (ran for no root), re-weight the others and cap the section
+at 84; if it ran for some roots only, score those and list the rest in Key Findings (see `report-generator.md`).

@@ -117,7 +117,7 @@ SECTION 2 — STACK-SPECIFIC VALUES
 
 | Value | This skill's value |
 |---|---|
-| Expected gate command (the project's lint/analyze/test one-liner) | `terraform fmt -check -recursive && terraform validate` |
+| Expected gate command (the project's lint/analyze/test one-liner) | `terraform fmt -check -recursive && terraform init -backend=false && terraform validate` (or `tflint`) |
 | Expected rule `paths:` glob (the stack's source tree) | `**/*.tf` |
 
 HOW THESE TWO VALUES ARE USED ELSEWHERE IN THIS FILE:
@@ -138,7 +138,7 @@ IMPORTANT — these are references, not exact-match requirements:
   glob) is EQUIVALENT and scores full marks. What fails is a glob that
   matches everything (`**/*`), matches nothing that exists in the repo,
   or is absent.
-- Never report "the gate command does not match `terraform fmt -check -recursive && terraform validate`" as
+- Never report "the gate command does not match `terraform fmt -check -recursive && terraform init -backend=false && terraform validate` (or `tflint`)" as
   a finding. The finding is "the hook runs no gate", or nothing.
 
 ────────────────────────────────────────────────────────────────────
