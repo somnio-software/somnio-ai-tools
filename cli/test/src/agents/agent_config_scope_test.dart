@@ -450,7 +450,7 @@ void main() {
       );
 
       expect(
-        agent.resolvedProjectInstallPaths(projectRoot: '/p'),
+        agent.resolvedProjectInstallPaths(projectRoot: '/p', home: '/h'),
         ['/p/.windsurf/skills', '/p/.windsurf/workflows'],
       );
     });
@@ -465,7 +465,7 @@ void main() {
       );
 
       expect(
-        amazonq.resolvedProjectInstallPaths(projectRoot: '/p'),
+        amazonq.resolvedProjectInstallPaths(projectRoot: '/p', home: '/h'),
         ['/p/.amazonq/prompts'],
       );
     });
@@ -478,7 +478,8 @@ void main() {
         globalOnly: true,
       );
 
-      expect(agent.resolvedProjectInstallPaths(projectRoot: '/p'), isEmpty);
+      expect(agent.resolvedProjectInstallPaths(projectRoot: '/p', home: '/h'),
+          isEmpty);
     });
   });
 }

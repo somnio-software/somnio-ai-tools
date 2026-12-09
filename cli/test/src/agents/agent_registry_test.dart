@@ -517,7 +517,7 @@ void main() {
       );
       // The project folder did not move, so it is its own legacy folder.
       expect(
-        amazonq.resolvedProjectInstallPaths(projectRoot: '/p'),
+        amazonq.resolvedProjectInstallPaths(projectRoot: '/p', home: '/h'),
         ['/p/.amazonq/prompts'],
       );
       expect(

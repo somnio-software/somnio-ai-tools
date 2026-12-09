@@ -1020,6 +1020,24 @@ void main() {
       });
     });
 
+    test('removes a Kimi project install under a home that is a git root', () {
+      Directory(p.join(home.path, '.git')).createSync();
+      final sub = p.join(home.path, 'work', 'sub');
+      final dir = p.join(sub, '.kimi-code', 'skills');
+      _writeFile(p.join(dir, 'security-audit', 'SKILL.md'));
+      SkillManifest.load(dir)
+        ..record(
+          skill: 'security-audit',
+          kind: 'audit',
+          paths: [ManifestPath(ManifestRoot.install, 'security-audit')],
+        )
+        ..save();
+
+      removeManifestTrackedInstalls(home: home.path, projectRoot: sub);
+
+      expect(Directory(p.join(dir, 'security-audit')).existsSync(), isFalse);
+    });
+
     test('removes what a legacy folder behind a dotfiles link records', () {
       final dotfiles = p.join(project.path, 'dotfiles', 'amp');
       final skills = p.join(dotfiles, 'skills');

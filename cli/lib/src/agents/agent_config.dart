@@ -436,11 +436,18 @@ class AgentConfig {
   /// when [supportsProjectScope], then [legacyInstallPath] re-anchored at
   /// [projectRoot] — even for an agent that has no project location anymore,
   /// so an old one stays removable.
-  List<String> resolvedProjectInstallPaths({required String projectRoot}) => {
+  ///
+  /// [home] is the user's home folder, which [projectInstallAtGitRoot] never
+  /// anchors at.
+  List<String> resolvedProjectInstallPaths({
+    required String projectRoot,
+    required String home,
+  }) =>
+      {
         if (supportsProjectScope)
           resolvedScopedInstallPath(
             scope: InstallScope.project,
-            home: projectRoot,
+            home: home,
             projectRoot: projectRoot,
           ),
         if (resolvedScopedLegacyInstallPath(
@@ -473,8 +480,15 @@ class AgentConfig {
 
   /// The folder a project install under [projectRoot] is anchored at: its
   /// git root with [projectInstallAtGitRoot], otherwise [projectRoot].
-  String _projectAnchor(String projectRoot) =>
-      projectInstallAtGitRoot ? _gitRootOf(projectRoot) : projectRoot;
+  ///
+  /// A git root that is the user's [home] (a dotfiles repository) is skipped:
+  /// anchoring there would put a project install into the agent's global
+  /// folder.
+  String _projectAnchor(String projectRoot, String home) {
+    if (!projectInstallAtGitRoot) return projectRoot;
+    final root = _gitRootOf(projectRoot);
+    return _isSameDirectory(root, home) ? projectRoot : root;
+  }
 
   /// Substitutes the placeholders in [template], relocating a [configHome]
   /// prefix to [configHomeVariable]'s value when [environment] sets it.
@@ -515,7 +529,7 @@ class AgentConfig {
   ///
   /// With [projectInstallAtGitRoot] the project scope anchors at the nearest
   /// ancestor of [projectRoot], itself included, that holds a `.git` entry,
-  /// and at [projectRoot] when none does.
+  /// and at [projectRoot] when none does or when it is [home].
   ///
   /// [environment] only applies to the global scope; see
   /// [configHomeVariable].
@@ -535,7 +549,7 @@ class AgentConfig {
     }
     return _resolve(
       projectInstallPath ?? installPath,
-      home: _projectAnchor(projectRoot),
+      home: _projectAnchor(projectRoot, home),
       name: name,
       environment: const {},
     );
@@ -553,7 +567,7 @@ class AgentConfig {
   }) {
     final global = scope == InstallScope.global;
     return resolvedExecutionRulesPath(
-      home: global ? home : _projectAnchor(projectRoot),
+      home: global ? home : _projectAnchor(projectRoot, home),
       name: name,
       environment: global ? environment : const {},
     );
@@ -603,5 +617,16 @@ String _gitRootOf(String path) {
       return dir;
     }
     if (p.dirname(dir) == dir) return path;
+  }
+}
+
+/// Whether [a] and [b] are the same directory, by filesystem identity where
+/// both exist (macOS reaches one folder as both `/Users/x` and
+/// `/System/Volumes/Data/Users/x`, which no path resolution unifies).
+bool _isSameDirectory(String a, String b) {
+  try {
+    return FileSystemEntity.identicalSync(a, b);
+  } on FileSystemException {
+    return realPathOf(a) == realPathOf(b);
   }
 }

@@ -263,7 +263,7 @@ Manage the lifecycle of installed skills. Skills are versioned independently of 
 
 Every skill the CLI writes is recorded in a `.somnio-skills.json` manifest at the root of the agent's install directory (one per agent and scope). `update` and `remove` act only on what that manifest lists — a skill you authored by hand is never touched, even if it shares a name with a shipped one.
 
-**Scopes.** A skill can live in the agent's config directory (`--global`, e.g. `~/.claude/skills`) or inside the current project (`--project`, e.g. `./.claude/skills`). Kimi Code's project folder is anchored at the git root of the current directory, since Kimi Code reads project skills only there.
+**Scopes.** A skill can live in the agent's config directory (`--global`, e.g. `~/.claude/skills`) or inside the current project (`--project`, e.g. `./.claude/skills`). Kimi Code's project folder is anchored at the git root of the current directory, since Kimi Code reads project skills only there; a git root that is your home folder (a dotfiles repository) is skipped, since its `.kimi-code/skills` is the global folder.
 
 `install` and `update` first offer to remove Somnio skills installed by skills.sh — see [Cleanup of skills.sh installs](#cleanup-of-skillssh-installs).
 

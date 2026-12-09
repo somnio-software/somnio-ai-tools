@@ -519,6 +519,74 @@ void main() {
       expect(project('kimi'), p.join(nested, '.kimi-code', 'skills'));
     });
 
+    group('when the git root is the home folder', () {
+      String project({required String home}) =>
+          AgentRegistry.findById('kimi')!.resolvedScopedInstallPath(
+            scope: InstallScope.project,
+            home: home,
+            projectRoot: nested,
+          );
+
+      test('kimi stays at the given folder, not the global one', () {
+        Directory(p.join(repo, '.git')).createSync();
+        expect(project(home: repo), p.join(nested, '.kimi-code', 'skills'));
+      });
+
+      test('kimi compares directories, not their spelling', () {
+        // macOS reaches /Users/x also as /System/Volumes/Data/Users/x, a
+        // spelling path resolution leaves alone; needs a folder under /Users.
+        const firmlink = '/System/Volumes/Data';
+        final underUsers = Directory.current.path.startsWith('/Users/');
+        if (!underUsers || !Directory(p.join(firmlink, 'Users')).existsSync()) {
+          markTestSkipped('no $firmlink spelling of the working directory');
+          return;
+        }
+        final root = Directory.current.createTempSync('git_root_firmlink_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        Directory(p.join(root.path, '.git')).createSync();
+        final child = Directory(p.join(root.path, 'a'))..createSync();
+
+        final path = AgentRegistry.findById('kimi')!.resolvedScopedInstallPath(
+          scope: InstallScope.project,
+          home: '$firmlink${root.path}',
+          projectRoot: child.path,
+        );
+
+        expect(path, p.join(child.path, '.kimi-code', 'skills'));
+      });
+
+      test('kimi still anchors at a repo nested under home', () {
+        Directory(p.join(repo, '.git')).createSync();
+        Directory(p.join(repo, 'a', '.git')).createSync();
+        expect(
+          project(home: repo),
+          p.join(repo, 'a', '.kimi-code', 'skills'),
+        );
+      });
+
+      test('the rules folder follows the same anchor', () {
+        Directory(p.join(repo, '.git')).createSync();
+        final kimi = AgentRegistry.findById('kimi')!;
+        expect(
+          kimi.resolvedScopedExecutionRulesPath(
+            scope: InstallScope.project,
+            home: repo,
+            projectRoot: nested,
+          ),
+          startsWith(nested),
+        );
+      });
+
+      test('resolvedProjectInstallPaths gets the same answer', () {
+        Directory(p.join(repo, '.git')).createSync();
+        expect(
+          AgentRegistry.findById('kimi')!
+              .resolvedProjectInstallPaths(projectRoot: nested, home: repo),
+          [p.join(nested, '.kimi-code', 'skills')],
+        );
+      });
+    });
+
     test('agents without the flag stay at the given folder inside a repo', () {
       Directory(p.join(repo, '.git')).createSync();
       expect(project('claude'), p.join(nested, '.claude', 'skills'));

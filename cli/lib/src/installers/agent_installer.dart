@@ -208,7 +208,7 @@ class AgentInstaller extends Installer {
         if (agent.supportsProjectScope)
           agent.resolvedScopedInstallPath(
             scope: InstallScope.project,
-            home: projectRoot,
+            home: home,
             projectRoot: projectRoot,
           ),
         if (ownLegacyInstallDir(

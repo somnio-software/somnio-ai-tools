@@ -553,8 +553,10 @@ List<String> _manifestDirs(
               case final dir?)
             dir,
         ],
-      InstallScope.project =>
-        agent.resolvedProjectInstallPaths(projectRoot: projectRoot),
+      InstallScope.project => agent.resolvedProjectInstallPaths(
+          projectRoot: projectRoot,
+          home: home,
+        ),
     };
 
 /// The rules folders the `rules` entries of the manifest in [installDir]

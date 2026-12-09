@@ -344,7 +344,62 @@ void main() {
           );
         });
 
+        test('never anchors a project install at a git root that is home',
+            () async {
+          // Only home is a repository (a dotfiles checkout), so the project
+          // folder itself is the anchor: its parent would be the global one.
+          Directory(p.join(workDir, '.git')).deleteSync();
+          final subDir = p.join(workDir, 'sub');
+          Directory(subDir).createSync();
+
+          final result = await runSkills(
+            installArgs,
+            workingDirectory: subDir,
+          );
+
+          expect(result.exitCode, 0, reason: '${result.stdout}');
+          expect(
+            File(p.join(subDir, '.kimi-code', 'skills', skill.name, 'SKILL.md'))
+                .existsSync(),
+            isTrue,
+          );
+          expect(Directory(skills).existsSync(), isFalse);
+        });
+
         // Starts the CLI from source three times.
+        test('removes only the project copy when home is a git root', () async {
+          Directory(p.join(workDir, '.git')).deleteSync();
+          final subDir = p.join(workDir, 'sub');
+          Directory(subDir).createSync();
+          final globalInstall = await runSkills(
+            ['install', '--agent', 'kimi', '--skills', skill.id, '--global'],
+            workingDirectory: subDir,
+          );
+          expect(globalInstall.exitCode, 0, reason: '${globalInstall.stdout}');
+          final projectInstall = await runSkills(
+            installArgs,
+            workingDirectory: subDir,
+          );
+          expect(projectInstall.exitCode, 0,
+              reason: '${projectInstall.stdout}');
+
+          final remove = await runSkills(
+            ['remove', '--project', '--agent', 'kimi', '--force'],
+            workingDirectory: subDir,
+          );
+
+          expect(remove.exitCode, 0, reason: '${remove.stdout}');
+          expect(
+            Directory(p.join(subDir, '.kimi-code', 'skills', skill.name))
+                .existsSync(),
+            isFalse,
+          );
+          expect(
+            File(p.join(skills, skill.name, 'SKILL.md')).existsSync(),
+            isTrue,
+          );
+        });
+
         test('installs, updates and removes a skill beside a hand-written one',
             () async {
           final dir = p.join(workDir, '.kimi-code', 'skills');
