@@ -117,12 +117,14 @@ or an internal failure exits non-zero.
   default rules run. Exit 0 is `clean`, exit 2 (findings) is `issues`,
   anything else (exit 1: error or configuration failure) is `failed`. A root
   that holds any `*.tofu` or `*.tofu.json` file, or calls a local module
-  directory (transitively, at most 50 directories) that does, is `not_run` with
-  reason `tofu_files` when the selected engine is OpenTofu: TFLint reads only
-  `.tf` and `.tf.json`, so it would skip the OpenTofu files (and lint a `.tf`
-  file a same-named `.tofu` file overrides) and report a clean result for code
-  it never read. Under Terraform `.tofu` files are ignored, so the root is
-  linted normally (`validate` itself is unchanged). Each
+  directory (transitively) that does, is `not_run` with reason `tofu_files`,
+  whichever engine is installed: TFLint reads only `.tf` and `.tf.json`, so it
+  would skip the OpenTofu files (and lint a `.tf` file a same-named `.tofu`
+  file overrides) and report a clean result for code it never read. The search
+  follows at most 50 directories; when more are reachable and none of the 50
+  holds a `.tofu` file, the root is `not_run` with reason `module_limit`
+  instead of linted. Only the `source` of a `module` block counts as a local
+  module call; a `source = "./x"` in `locals` or any other block does not. Each
   root prints `== root: <r> status: clean|issues|failed|not_run reason: <short>`
   and the compact findings, or the last 20 lines of a failure.
 
@@ -131,9 +133,10 @@ starts with the copy's note lines, before its own output (on stderr for
 `roots`, so its stdout stays the list of roots):
 
 - `symlinks_removed=<n>`: symlinks left out of the copy.
-- `unreadable_skipped=<n>`: files, and directories that cannot be read and
-  searched (the repository root included), that were left out. Everything
-  below such a directory is missing from the audit.
+- `unreadable_skipped=<n>`: the directories that cannot be read and searched
+  (the repository root included) plus the unreadable files outside those
+  directories, all left out; a file inside an unreadable directory is not
+  counted again. Everything below such a directory is missing from the audit.
 - `REFUSED: <n> path(s) containing a newline or a carriage return were left
   out of the copy`: printed only when there are such paths.
 
@@ -159,8 +162,10 @@ A step that reads these lines reports `unreadable_skipped` above 0 or a
   `terraform.d`, the top-level `reports`, and, matched without regard to case,
   `.env*` (so `.envrc` and `.env.prod` too), `*.tfvars*` (`*.example` and
   `*.sample` names stay), `*.tfstate*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`,
-  `id_rsa*`, `.terraformrc`, `terraform.rc`, `credentials.tfrc.json`,
-  `.tflint.hcl` and `.tflint.json`; and without every symlink and any path
+  `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.netrc`,
+  `.git-credentials`, `*.jks`, `*.ppk`, `.terraformrc`, `terraform.rc`,
+  `credentials.tfrc.json`, `.tflint.hcl` and `.tflint.json`; any directory
+  named `.env*` is left out whole; and without every symlink and any path
   holding a newline or a carriage return) in a `mktemp -d` directory outside
   the repository, removed on exit, hangup, interrupt and termination. A
   file matching those names is never listed or archived, so it never reaches
@@ -168,7 +173,9 @@ A step that reads these lines reports `unreadable_skipped` above 0 or a
   holds (a secret in a file with another name is copied into the private
   temporary directory). Files, and directories that cannot be read and
   searched, are skipped and counted as `unreadable_skipped=N`. The copy is
-  built by `tar` with `--no-recursion` from the file list, and the build
+  built by `tar` with `--no-recursion` from the file list (not run for an empty
+  list, which gives an empty copy; GNU tar needs 1.29 or newer for
+  `--verbatim-files-from`, else the runner stops with one error line), and the build
   fails, copying nothing, when `tar` reports anything but a file that
   changed or vanished while it was read, or when the archive does not hold
   the listed files. A `TMPDIR` inside the repository is refused.
@@ -202,6 +209,10 @@ A step that reads these lines reports `unreadable_skipped` above 0 or a
   reported as `NOT_RUN:<manager>` (a version-manager shim or managed
   install; not executed by design), and nothing is ever installed or
   switched.
+  Detection is by the managers' default path layout (for asdf, a `.asdf/shims`
+  or `asdf/shims` directory); a manager directory relocated elsewhere (for
+  example through `ASDF_DATA_DIR`) is not recognised and its binary runs as a
+  plain binary.
 - Binaries committed to the audited repository do not run. The copy leaves
   out `.tflint.d`, `terraform.d`, `.tflint.hcl`, `.tflint.json`,
   `.terraformrc`, `terraform.rc` and `credentials.tfrc.json`, and
@@ -417,15 +428,142 @@ dir_code() {
 }
 
 # Local module sources called from one directory, normalised relative to the
-# staged copy root, one per line (run inside the staged copy). Finds every
-# `source = "./x"` and `"source": "./x"` on a line, so a one-line module block
-# or a compact .tf.json with several modules is read in full.
+# staged copy root, one per line (run inside the staged copy). Only the
+# `source` of a `module` block counts: an HCL scanner tracks brace depth
+# character by character (skipping strings, comments and heredocs) and takes
+# `source = "./x"` only directly inside `module "<name>" { ... }`; a JSON
+# scanner takes `"source"` only at module -> name -> source (also when
+# `module` is an array of objects). A one-line block, several blocks on a line
+# and a compact .tf.json are read in full. Known limit: a double quote nested
+# inside a `${...}` interpolation inside a string can confuse the HCL scanner.
+HCL_SOURCES_AWK='
+function tok(kind, text) {
+  if (d == 0) {
+    h_n++
+    if (h_n == 1 && kind == "i") h1 = text
+  } else if (d == 1 && inmod) {
+    if (st == 2 && kind == "s") {
+      if (text ~ /^\.\.?\//) print text
+      st = 0
+    } else if (st == 0 && start && kind == "i" && text == "source") {
+      st = 1
+    } else {
+      st = 0
+    }
+    start = 0
+  }
+}
+{
+  line = $0
+  if (hd != "") {
+    t = line
+    sub(/^[ \t]+/, "", t)
+    sub(/[ \t\r]+$/, "", t)
+    if (t == hd) hd = ""
+    next
+  }
+  n = length(line)
+  i = 1
+  while (i <= n) {
+    c = substr(line, i, 1)
+    c2 = substr(line, i, 2)
+    if (inbc) {
+      if (c2 == "*/") { inbc = 0; i += 2 } else i++
+      continue
+    }
+    if (instr) {
+      if (c == "\\") { sbuf = sbuf c2; i += 2 }
+      else if (c == "\"") { instr = 0; tok("s", sbuf); i++ }
+      else { sbuf = sbuf c; i++ }
+      continue
+    }
+    if (c == "#" || c2 == "//") break
+    if (c2 == "/*") { inbc = 1; i += 2; continue }
+    if (c == "\"") { instr = 1; sbuf = ""; i++; continue }
+    if (c2 == "<<" && match(substr(line, i), /^<<-?[A-Za-z_][A-Za-z0-9_]*/)) {
+      hd = substr(line, i + 2, RLENGTH - 2)
+      sub(/^-/, "", hd)
+      break
+    }
+    if (c ~ /[A-Za-z_]/) {
+      j = i
+      while (j <= n && substr(line, j, 1) ~ /[A-Za-z0-9_-]/) j++
+      tok("i", substr(line, i, j - i))
+      i = j
+      continue
+    }
+    if (c == "{" || c == "[" || c == "(") {
+      if (d == 0) inmod = (c == "{" && h_n == 2 && h1 == "module")
+      d++
+      st = 0
+      start = 0
+      if (d == 1 && inmod) start = 1
+    } else if (c == "}" || c == "]" || c == ")") {
+      if (d > 0) d--
+      st = 0
+      start = 0
+      if (d == 0) { inmod = 0; h_n = 0; h1 = "" }
+    } else if (c == "=") {
+      if (d == 1 && inmod && st == 1) st = 2
+    } else if (c != " " && c != "\t" && c != "\r") {
+      st = 0
+      start = 0
+    }
+    i++
+  }
+  instr = 0
+  if (d == 0) { h_n = 0; h1 = "" }
+  if (d == 1) { st = 0; start = 1 }
+}'
+JSON_SOURCES_AWK='
+{
+  n = length($0)
+  for (i = 1; i <= n; i++) {
+    c = substr($0, i, 1)
+    if (instr) {
+      if (c == "\\") { sbuf = sbuf substr($0, i, 2); i++ }
+      else if (c == "\"") {
+        instr = 0
+        if (pend) {
+          if (sbuf ~ /^\.\.?\//) print sbuf
+          pend = 0
+          last = ""
+        } else last = sbuf
+      } else sbuf = sbuf c
+      continue
+    }
+    if (c == "\"") { instr = 1; sbuf = ""; continue }
+    if (c == ":") {
+      if (last != "") {
+        ck[d] = last
+        if (last == "source" && ck[1] == "module" && ((op[2] == "{" && d == 3) || (op[2] == "[" && op[3] == "{" && d == 4))) pend = 1
+      }
+      last = ""
+    } else if (c == "{" || c == "[") {
+      d++
+      op[d] = c
+      last = ""
+      pend = 0
+    } else if (c == "}" || c == "]") {
+      if (d > 0) d--
+      last = ""
+      pend = 0
+    } else if (c != " " && c != "\t" && c != "\r") {
+      last = ""
+      pend = 0
+    }
+  }
+}'
 local_sources() {
-  dir_code "$1" |
-    grep -oE '(^|[^A-Za-z0-9_-])"?source"?[[:space:]]*[=:][[:space:]]*"\.\.?/[^"]*"' |
-    sed 's/^.*"\(\.\.\{0,1\}\/[^"]*\)"$/\1/' |
-    awk -v base="$1" '{
-      n = split(base "/" $0, p, "/"); k = 0
+  {
+    for f in "$1"/*.tf "$1"/*.tofu; do
+      if [ -f "$f" ]; then awk "$HCL_SOURCES_AWK" "$f"; fi
+    done
+    for f in "$1"/*.tf.json "$1"/*.tofu.json; do
+      if [ -f "$f" ]; then awk "$JSON_SOURCES_AWK" "$f"; fi
+    done
+  } | BASE=$1 awk '{
+      n = split(ENVIRON["BASE"] "/" $0, p, "/"); k = 0
       for (i = 1; i <= n; i++) {
         if (p[i] == "" || p[i] == ".") continue
         if (p[i] == "..") { if (k > 0) k--; continue }
@@ -455,9 +593,9 @@ compute_roots() {
     while IFS= read -r d; do
       code=$(dir_code "$d")
       if printf '%s\n' "$code" | grep -Eq "$BACKEND_RE"; then
-        echo "$d" >>"$tmp/g1"
+        printf '%s\n' "$d" >>"$tmp/g1"
       elif ! grep -Fxq -- "$d" "$tmp/refs"; then
-        echo "$d" >>"$tmp/g2"
+        printf '%s\n' "$d" >>"$tmp/g2"
       fi
     done <"$tmp/dirs"
     for g in g1 g2; do LC_ALL=C sort "$tmp/$g"; done >"$tmp/roots.txt"
@@ -530,7 +668,8 @@ src_real=
 # only at the root, so modules/reports is kept); the arguments follow the prune.
 tree_find() {
   LC_ALL=C find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
-      -o -name .tflint.d -o -name terraform.d -o -path ./reports \) -prune -o "$@"
+      -o -name .tflint.d -o -name terraform.d -o -path ./reports \
+      -o \( -type d -iname '.env*' \) \) -prune -o "$@"
 }
 copy_tree() {
   if [ -n "$staged" ]; then return 0; fi
@@ -540,7 +679,9 @@ copy_tree() {
   # same expression selects them for deletion from the copy).
   set -- \( -iname '.env*' -o \( -iname '*.tfvars*' ! -iname '*.example' ! -iname '*.sample' \) \
     -o -iname '*.tfstate*' -o -iname '*.pem' -o -iname '*.key' -o -iname '*.p12' -o -iname '*.pfx' \
-    -o -iname 'id_rsa*' -o -iname '.terraformrc' -o -iname 'terraform.rc' -o -iname 'credentials.tfrc.json' \
+    -o -iname 'id_rsa*' -o -iname 'id_ed25519*' -o -iname 'id_ecdsa*' -o -iname 'id_dsa*' \
+    -o -iname '.netrc' -o -iname '.git-credentials' -o -iname '*.jks' -o -iname '*.ppk' \
+    -o -iname '.terraformrc' -o -iname 'terraform.rc' -o -iname 'credentials.tfrc.json' \
     -o -iname '.tflint.hcl' -o -iname '.tflint.json' \)
   # The file list is built first and a file matching the names above is never
   # listed or archived, so it never reaches $TMPDIR. Every other readable file
@@ -553,71 +694,93 @@ copy_tree() {
   # A walk error other than a directory it may not enter, or a path that
   # vanished meanwhile, is fatal: a partial list is never staged.
   bad_find=$(cat "$tmp/find_d.err" "$tmp/find.err" |
-    grep -Ev -e 'Permission denied$' -e 'No such file or directory$' -e '^[[:space:]]*$' || true)
+    LC_ALL=C grep -Ev -e 'Permission denied$' -e 'No such file or directory$' -e '^[[:space:]]*$' || true)
   if [ -n "$bad_find" ]; then
     printf '%s\n' "$bad_find" >&2
     exit 1
   fi
+  # unreadable_skipped counts the unreadable directories (unreadable or not
+  # searchable, the root "." included) plus the unreadable files that are not
+  # below one of those directories, so nothing is counted twice.
   : >"$tmp/files.lst"
   : >"$tmp/unreadable.lst"
+  : >"$tmp/udirs.lst"
+  n_dirs=0
+  while IFS= read -r d; do
+    if [ ! -r "$d" ] || [ ! -x "$d" ]; then
+      n_dirs=$((n_dirs + 1))
+      printf '%s\n' "$d" >>"$tmp/udirs.lst"
+    fi
+  done <"$tmp/dirs.lst"
+  n_files=0
   while IFS= read -r f; do
     if [ -r "$f" ]; then
       printf '%s\n' "$f" >>"$tmp/files.lst"
-    else
-      printf '%s\n' "$f" >>"$tmp/unreadable.lst"
+      continue
     fi
+    below=
+    while IFS= read -r d; do
+      case $f in
+        "$d"/*) below=1; break ;;
+      esac
+    done <"$tmp/udirs.lst"
+    if [ -z "$below" ]; then n_files=$((n_files + 1)); fi
   done <"$tmp/all.lst"
-  n_unreadable=$(wc -l <"$tmp/unreadable.lst" | tr -d '[:space:]')
-  # A directory that cannot be read and searched hides everything under it
-  # (the root "." included), so it counts as skipped too.
-  n_dirs=0
-  while IFS= read -r d; do
-    if [ ! -r "$d" ] || [ ! -x "$d" ]; then n_dirs=$((n_dirs + 1)); fi
-  done <"$tmp/dirs.lst"
-  n_denied=$(grep -c 'Permission denied$' "$tmp/find.err" || true)
+  n_denied=$(LC_ALL=C grep -c 'Permission denied$' "$tmp/find.err" || true)
   if [ "$n_dirs" -eq 0 ] && [ "$n_denied" -gt 0 ]; then n_dirs=$n_denied; fi
-  n_unreadable=$((n_unreadable + n_dirs))
+  n_unreadable=$((n_files + n_dirs))
   # The two counts below repeat the walk; its errors were handled above.
   n_links=$(tree_find \( -name "*$nl*" -o -name "*$cr*" \) -prune -o -type l -print 2>/dev/null | wc -l | tr -d '[:space:]')
-  n_nl=$(tree_find \( -name "*$nl*" -o -name "*$cr*" \) -prune -exec printf '.' \; 2>/dev/null | wc -c | tr -d '[:space:]')
-  # GNU tar unquotes backslashes in a -T list unless told not to.
-  tar_gnu=
-  if tar --version 2>/dev/null | grep -q 'GNU tar'; then tar_gnu='--no-unquote --verbatim-files-from'; fi
-  # A file that changes or vanishes while it is read (another process writing
-  # in the tree) is not fatal; any other tar error is, and so is an archive
-  # whose entry count is not the file list less the files that vanished.
-  tar_rc=0
-  LC_ALL=C tar -cf "$tmp/src.tar" --no-recursion $tar_gnu -T "$tmp/files.lst" 2>"$tmp/tar.err" || tar_rc=$?
-  if [ "$tar_rc" -ne 0 ]; then
-    if [ "$tar_rc" -gt 2 ]; then
-      cat "$tmp/tar.err" >&2
+  n_nl=$(tree_find \( -name "*$nl*" -o -name "*$cr*" \) -prune -exec printf '.' \; 2>/dev/null | LC_ALL=C wc -c | tr -d '[:space:]')
+  # An empty file list (an empty repository, or only excluded files) gives an
+  # empty copy; tar is not run.
+  if [ -s "$tmp/files.lst" ]; then
+    # GNU tar unquotes backslashes in a -T list unless told not to; that needs
+    # --verbatim-files-from (GNU tar 1.29 or newer).
+    tar_gnu=
+    if tar --version 2>/dev/null | LC_ALL=C grep -q 'GNU tar'; then
+      if ! tar --help 2>&1 | LC_ALL=C grep -q -e '--verbatim-files-from'; then
+        echo "tf-static: GNU tar 1.29 or newer (--verbatim-files-from) is required; refusing" >&2
+        exit 1
+      fi
+      tar_gnu='--no-unquote --verbatim-files-from'
+    fi
+    # A file that changes or vanishes while it is read (another process writing
+    # in the tree) is not fatal; any other tar error is, and so is an archive
+    # whose entry count is not the file list less the files that vanished.
+    tar_rc=0
+    LC_ALL=C tar -cf "$tmp/src.tar" --no-recursion $tar_gnu -T "$tmp/files.lst" 2>"$tmp/tar.err" || tar_rc=$?
+    if [ "$tar_rc" -ne 0 ]; then
+      if [ "$tar_rc" -gt 2 ]; then
+        cat "$tmp/tar.err" >&2
+        exit 1
+      fi
+      bad_tar=$(LC_ALL=C grep -Ev -e '^tar: .*: file changed as we read it$' \
+        -e '^tar: .*: File shrank by .* padding with zeros$' \
+        -e '^tar: .*: Cannot stat: No such file or directory$' \
+        -e '^tar: .*: File removed before we read it$' \
+        -e '^tar: Error exit delayed from previous errors\.$' \
+        -e '^tar: Exiting with failure status due to previous errors$' \
+        -e '^[[:space:]]*$' "$tmp/tar.err" || true)
+      if [ -n "$bad_tar" ]; then
+        cat "$tmp/tar.err" >&2
+        exit 1
+      fi
+    fi
+    n_listed=$(LC_ALL=C wc -l <"$tmp/files.lst" | tr -d '[:space:]')
+    n_vanished=$(LC_ALL=C grep -Ec -e '^tar: .*: Cannot stat: No such file or directory$' -e '^tar: .*: File removed before we read it$' "$tmp/tar.err" || true)
+    n_archived=$(LC_ALL=C tar -tf "$tmp/src.tar" | LC_ALL=C wc -l | tr -d '[:space:]')
+    if [ "$n_archived" -ne $((n_listed - n_vanished)) ]; then
+      echo "tf-static: the copy holds $n_archived entries, expected $((n_listed - n_vanished)); refusing" >&2
       exit 1
     fi
-    bad_tar=$(grep -Ev -e '^tar: .*: file changed as we read it$' \
-      -e '^tar: .*: File shrank by .* padding with zeros$' \
-      -e '^tar: .*: Cannot stat: No such file or directory$' \
-      -e '^tar: .*: File removed before we read it$' \
-      -e '^tar: Error exit delayed from previous errors\.$' \
-      -e '^tar: Exiting with failure status due to previous errors$' \
-      -e '^[[:space:]]*$' "$tmp/tar.err" || true)
-    if [ -n "$bad_tar" ]; then
-      cat "$tmp/tar.err" >&2
-      exit 1
-    fi
+    (cd "$tmp/src" && LC_ALL=C tar -xf ../src.tar --no-recursion)
+    rm -f "$tmp/src.tar"
   fi
-  n_listed=$(wc -l <"$tmp/files.lst" | tr -d '[:space:]')
-  n_vanished=$(grep -Ec -e '^tar: .*: Cannot stat: No such file or directory$' -e '^tar: .*: File removed before we read it$' "$tmp/tar.err" || true)
-  n_archived=$(LC_ALL=C tar -tf "$tmp/src.tar" | wc -l | tr -d '[:space:]')
-  if [ "$n_archived" -ne $((n_listed - n_vanished)) ]; then
-    echo "tf-static: the copy holds $n_archived entries, expected $((n_listed - n_vanished)); refusing" >&2
-    exit 1
-  fi
-  rm -f "$tmp/files.lst" "$tmp/all.lst" "$tmp/dirs.lst" "$tmp/unreadable.lst" "$tmp/tar.err" "$tmp/find.err" "$tmp/find_d.err"
-  (cd "$tmp/src" && LC_ALL=C tar -xf ../src.tar --no-recursion)
-  rm -f "$tmp/src.tar"
+  rm -f "$tmp/files.lst" "$tmp/all.lst" "$tmp/dirs.lst" "$tmp/udirs.lst" "$tmp/unreadable.lst" "$tmp/tar.err" "$tmp/find.err" "$tmp/find_d.err"
   rm -rf "$tmp/src/reports"
   src_real=$(cd -P "$tmp/src" && pwd -P)
-  find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache \) -prune -exec rm -rf {} +
+  find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache -o -iname '.env*' \) -prune -exec rm -rf {} +
   find "$tmp/src" -type f "$@" -exec rm -f {} +
   find "$tmp/src" -type l -exec rm -f {} +
   find "$tmp/src" \( -name "*$nl*" -o -name "*$cr*" \) -prune -exec rm -rf {} +
@@ -756,24 +919,38 @@ cmd_validate() {
   echo "providers_downloaded=$(downloaded_providers)"
 }
 
-# True when the root directory or a local module it calls (transitively, at
-# most 50 directories) holds a .tofu or .tofu.json file.
+# Returns 0 when the root directory or a local module it calls (transitively)
+# holds a .tofu or .tofu.json file, 1 when none does, and 3 when more than 50
+# directories are reachable, so the search stopped with some unchecked. A
+# queued directory is read only when its physical path is inside the copy.
 tofu_in_closure() {
   (
     cd "$tmp/src" || exit 1
     printf '%s\n' "$1" >"$tmp/tq"
+    n=1
     i=1
-    while [ "$i" -le 50 ]; do
+    over=0
+    while [ "$i" -le "$n" ]; do
       d=$(sed -n "${i}p" "$tmp/tq")
-      if [ -z "$d" ]; then break; fi
+      i=$((i + 1))
+      if [ -z "$d" ]; then continue; fi
+      real=$(cd -P "$d" 2>/dev/null && pwd -P) || continue
+      case $real/ in
+        "$src_real"/*) ;;
+        *) continue ;;
+      esac
       for f in "$d"/*.tofu "$d"/*.tofu.json; do
         if [ -f "$f" ]; then exit 0; fi
       done
-      local_sources "$d" | while IFS= read -r c; do
-        if ! grep -Fxq -- "$c" "$tmp/tq"; then echo "$c" >>"$tmp/tq"; fi
-      done
-      i=$((i + 1))
+      local_sources "$d" >"$tmp/tc"
+      while IFS= read -r c; do
+        if grep -Fxq -- "$c" "$tmp/tq"; then continue; fi
+        if [ "$n" -ge 50 ]; then over=1; continue; fi
+        printf '%s\n' "$c" >>"$tmp/tq"
+        n=$((n + 1))
+      done <"$tmp/tc"
     done
+    if [ "$over" -eq 1 ]; then exit 3; fi
     exit 1
   )
 }
@@ -782,14 +959,14 @@ tofu_in_closure() {
 # TFLint configuration is never read, and --init never runs.
 tflint_root() {
   if ! enter_root "$1"; then header "$1" not_run outside_copy; return 0; fi
-  # Under OpenTofu, .tofu files are in play but TFLint reads only .tf and
-  # .tf.json, in the root and in the local modules it calls.
-  # The engine is probed only when OpenTofu files are present, so a plain
-  # Terraform repository still starts tflint alone.
-  if tofu_in_closure "$1"; then
-    pick_engine
-    if [ "$ENGINE" = tofu ]; then header "$1" not_run tofu_files; return 0; fi
-  fi
+  # TFLint reads only .tf and .tf.json, so a root that holds .tofu files, or
+  # calls a local module that does, is never linted, whatever the engine.
+  rc=0
+  tofu_in_closure "$1" || rc=$?
+  case $rc in
+    0) header "$1" not_run tofu_files; return 0 ;;
+    3) header "$1" not_run module_limit; return 0 ;;
+  esac
   rc=0
   lout=$(run_scrubbed "$tflint_state" --format compact --config "$tmp/runner.tflint.hcl" 2>&1) || rc=$?
   case $rc in

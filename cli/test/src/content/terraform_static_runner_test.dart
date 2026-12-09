@@ -1084,6 +1084,65 @@ void main() {
 
         expect(result.stdout, '.\n');
       }, skip: skipReason);
+
+      test(
+          'a source inside locals does not hide its directory while a module '
+          'source still hides its own', () {
+        only({
+          'app/main.tf': 'terraform {\n  backend "s3" {}\n}\n'
+              'locals {\n  defaults = {\n    source = "./deploy"\n  }\n}\n'
+              'module "m" {\n  source = "./m"\n}\n',
+          'app/deploy/main.tf': 'provider "aws" {}\n',
+          'app/m/main.tf': 'provider "aws" {}\n',
+        });
+
+        final result = runScript(['roots']);
+
+        expect(result.stdout, 'app\napp/deploy\n');
+      }, skip: skipReason);
+
+      for (final (name, json, roots) in [
+        (
+          'a source outside module -> name does not hide a directory',
+          '{"terraform":{"backend":{"s3":{}}},'
+              '"locals":{"defaults":{"source":"./x"}}}\n',
+          'app\napp/x\n',
+        ),
+        (
+          'a module given as an array of objects hides its directory',
+          '{"terraform":{"backend":{"s3":{}}},'
+              '"module":[{"m":{"source":"./x"}}]}\n',
+          'app\n',
+        ),
+      ]) {
+        test('in .tf.json $name', () {
+          only({
+            'app/main.tf.json': json,
+            'app/x/main.tf': 'provider "aws" {}\n',
+          });
+
+          final result = runScript(['roots']);
+
+          expect(result.stdout, roots);
+        }, skip: skipReason);
+      }
+
+      for (final (form, code) in [
+        ('hash', '# module "x" { source = "./x" }\n'),
+        ('double slash', '// module "x" { source = "./x" }\n'),
+        ('block', '/* module "x" {\n  source = "./x"\n} */\n'),
+      ]) {
+        test('a $form-commented module block does not hide its directory', () {
+          only({
+            'app/main.tf': code,
+            'app/x/main.tf': 'provider "aws" {}\n',
+          });
+
+          final result = runScript(['roots']);
+
+          expect(result.stdout, 'app\napp/x\n');
+        }, skip: skipReason);
+      }
     });
 
     group('tofu files in called modules', () {
@@ -1162,22 +1221,90 @@ void main() {
         expect(lintCalls(), hasLength(1));
       }, skip: skipReason);
 
+      for (final (name, files) in [
+        (
+          'a called module',
+          {
+            'main.tf': 'module "m" {\n  source = "./m"\n}\n',
+            'm/main.tf': 'resource "null_resource" "x" {}\n',
+            'm/x.tofu': 'resource "null_resource" "y" {}\n',
+          },
+        ),
+        (
+          'the root itself',
+          {
+            'main.tf': 'provider "aws" {}\n',
+            'main.tofu': 'provider "aws" {}\n',
+          },
+        ),
+      ]) {
+        test(
+            'tflint skips a root with a .tofu file in $name even when no '
+            'OpenTofu engine is installed (tofu_files)', () {
+          only(files);
+
+          final result = runScript(['tflint']);
+
+          expect(
+            _lines(result),
+            contains('== root: . status: not_run reason: tofu_files'),
+          );
+          expect(lintCalls(), isEmpty);
+        }, skip: skipReason);
+      }
+
+      // The root plus the chained module directories d1..dN, each calling the
+      // next; the search follows at most 50 directories.
+      Map<String, String> chain(int length, {int? tofuIn}) => {
+            'main.tf': 'module "m" {\n  source = "./d1"\n}\n',
+            for (var k = 1; k <= length; k++)
+              'd$k/main.tf': switch (k < length) {
+                true => 'module "m" {\n  source = "../d${k + 1}"\n}\n',
+                false => 'resource "null_resource" "x" {}\n',
+              },
+            if (tofuIn != null)
+              'd$tofuIn/x.tofu': 'resource "null_resource" "y" {}\n',
+          };
+
+      for (final (name, length, tofuIn, status) in [
+        ('52 chained modules and no .tofu file', 52, null, 'module_limit'),
+        ('the root and 49 chained modules and no .tofu file', 49, null, null),
+        ('a .tofu file in the 50th directory of 52', 52, 49, 'tofu_files'),
+      ]) {
+        test('tflint on $name ends as ${status ?? 'a lint'}', () {
+          only(chain(length, tofuIn: tofuIn));
+
+          final result = runScript(['tflint']);
+
+          final headers =
+              _lines(result).where((l) => l.startsWith('== root:')).toList();
+          switch (status) {
+            case final reason?:
+              expect(headers, ['== root: . status: not_run reason: $reason']);
+              expect(lintCalls(), isEmpty);
+            case null:
+              expect(headers, ['== root: . status: clean reason: none']);
+              expect(lintCalls(), hasLength(1));
+          }
+        }, skip: skipReason);
+      }
+
       test(
-          'tflint lints a root with a .tofu file in a called module when no '
-          'OpenTofu engine is available', () {
+          'a module directory named with a literal backslash-n is read '
+          'intact inside the copy, not mangled into a path', () {
         only({
-          'main.tf': 'module "m" {\n  source = "./m"\n}\n',
-          'm/main.tf': 'resource "null_resource" "x" {}\n',
-          'm/x.tofu': 'resource "null_resource" "y" {}\n',
+          'main.tf': 'module "m" {\n  source = "./a\\n..\\n.."\n}\n',
+          r'a\n..\n../main.tf': 'resource "null_resource" "x" {}\n',
+          r'a\n..\n../x.tofu': 'resource "null_resource" "y" {}\n',
         });
 
         final result = runScript(['tflint']);
 
         expect(
-          _lines(result),
-          contains('== root: . status: clean reason: none'),
+          _lines(result).where((l) => l.startsWith('== root:')),
+          ['== root: . status: not_run reason: tofu_files'],
         );
-        expect(lintCalls(), hasLength(1));
+        expect(lintCalls(), isEmpty);
       }, skip: skipReason);
     });
 
@@ -1264,6 +1391,13 @@ void main() {
           '.TFLINT.HCL',
           'x.tfvars.example',
           'x.tfvars.sample',
+          'id_ed25519',
+          'id_ecdsa',
+          'id_dsa',
+          '.netrc',
+          '.git-credentials',
+          'a.jks',
+          'a.ppk',
         ]) {
           sandbox.write(name, 'secret\n');
         }
@@ -1284,6 +1418,24 @@ void main() {
           './a.tfvars.sample',
           './x.tfvars.example',
           './x.tfvars.sample',
+        });
+      }, skip: skipReason);
+
+      test('a directory named .env* in any case is left out whole', () {
+        sandbox
+          ..write('.Env/prod/x', 'secret\n')
+          ..write('.env.d/x', 'secret\n');
+
+        runScript(['validate']);
+
+        final files = sandbox
+            .calls()
+            .firstWhere((c) => c.args.first == 'init')
+            .copiedFiles;
+        expect(files, {
+          './main.tf',
+          './modules/m/main.tf',
+          './envs/dev/main.tf',
         });
       }, skip: skipReason);
 
@@ -1405,6 +1557,13 @@ void main() {
         'reports/.artifacts/other/locked.log',
         'terraform.tfvars',
         '.ENV',
+        'id_ed25519',
+        'id_ecdsa',
+        'id_dsa',
+        '.netrc',
+        '.git-credentials',
+        'a.jks',
+        'a.ppk',
       ]) {
         test(
             'an unreadable $name is excluded before reading, so it is not '
@@ -1447,11 +1606,90 @@ void main() {
         expect(files.where((f) => f.contains('envs/prod')), isEmpty);
       }, skip: chmodSkip);
 
+      test(
+          'a repository holding only a reports directory yields no roots and no skips',
+          () {
+        for (final path in [
+          'main.tf',
+          'modules',
+          'envs',
+          'terraform.tfstate',
+          '.terraform',
+          '.git',
+        ]) {
+          sandbox.remove(path);
+        }
+        sandbox
+          ..write('reports/audit.md', 'earlier report\n')
+          ..write('reports/old/main.tf', 'provider "aws" {}\n');
+
+        final result = runScript(['roots']);
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(result.stdout, isEmpty);
+        expect(result.stderr, 'symlinks_removed=0\nunreadable_skipped=0\n');
+      }, skip: skipReason);
+
+      test(
+          'an unreadable directory named .env* is excluded before reading, so '
+          'it is not counted as skipped', () {
+        sandbox.write('.env.d/x', 'secret\n');
+        final locked = p.join(sandbox.fixture, '.env.d');
+        Process.runSync('chmod', ['000', locked]);
+        addTearDown(() => Process.runSync('chmod', ['755', locked]));
+
+        final result = runScript(['roots']);
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(result.stderr, 'symlinks_removed=0\nunreadable_skipped=0\n');
+      }, skip: chmodSkip);
+
+      for (final (name, lockedFile, count) in [
+        ('an unreadable directory with two files counts once', false, 1),
+        (
+          'an unreadable directory with two files and an unreadable file in '
+              'a readable one count twice',
+          true,
+          2,
+        ),
+      ]) {
+        test(name, () {
+          sandbox
+            ..write('locked/a.tf', 'provider "aws" {}\n')
+            ..write('locked/b.tf', 'provider "aws" {}\n')
+            ..write('envs/dev/c.tf', 'provider "aws" {}\n');
+          final paths = [
+            p.join(sandbox.fixture, 'locked'),
+            if (lockedFile) p.join(sandbox.fixture, 'envs/dev/c.tf'),
+          ];
+          for (final path in paths) {
+            Process.runSync('chmod', ['000', path]);
+          }
+          addTearDown(() {
+            for (final path in paths) {
+              Process.runSync('chmod', ['755', path]);
+            }
+          });
+
+          final result = runScript(['roots']);
+
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          expect(
+            result.stderr,
+            'symlinks_removed=0\nunreadable_skipped=$count\n',
+          );
+        }, skip: chmodSkip);
+      }
+
       group('tar failures', () {
         // The runner is copied with a `tar` shell function in front of the
         // system tar that mimics what tar reports in each scenario.
         const fakeTar = r'''
 tar() {
+  case $FAKE_TAR:$1 in
+    old_gnu:--version) echo 'tar (GNU tar) 1.28'; return 0 ;;
+    old_gnu:--help) echo 'Usage: tar [OPTION...] [FILE]...'; return 0 ;;
+  esac
   case $1 in -cf) ;; *) command tar "$@"; return ;; esac
   for last; do :; done
   case $FAKE_TAR in
@@ -1461,9 +1699,13 @@ tar() {
       echo 'tar: ./main.tf: Cannot stat: No such file or directory' >&2
       echo 'tar: Exiting with failure status due to previous errors' >&2
       return 2 ;;
-    null)
+    short_archive)
       : | command tar -cf "$2" --no-recursion -T /dev/null
       echo 'tar: (null): Cannot stat: No such file or directory' >&2
+      return 1 ;;
+    null_unlisted)
+      command tar -cf "$2" --no-recursion -T "$last"
+      echo 'tar: (null): Cannot open: No such file or directory' >&2
       return 1 ;;
     unknown)
       command tar -cf "$2" --no-recursion -T "$last"
@@ -1499,14 +1741,34 @@ tar() {
           expect(files, contains('./envs/dev/main.tf'));
         }, skip: skipReason);
 
-        for (final (mode, why) in [
-          ('null', 'a (null) entry with an empty archive'),
-          ('unknown', 'an unrecognised stderr line'),
+        for (final (mode, why, message) in [
+          (
+            'short_archive',
+            'an archive short of its listed files although tar reports only '
+                'a vanished file',
+            'the copy holds 0 entries',
+          ),
+          (
+            'null_unlisted',
+            'a (null) line that no tolerated pattern covers',
+            'tar: (null): Cannot open',
+          ),
+          (
+            'unknown',
+            'an unrecognised stderr line',
+            'tar: Unrecognized archive format',
+          ),
+          (
+            'old_gnu',
+            'a GNU tar without --verbatim-files-from',
+            '1.29',
+          ),
         ]) {
           test('$why is fatal', () {
             final result = runWithFakeTar(mode);
 
             expect(result.exitCode, 1);
+            expect(result.stderr, contains(message));
             expect(
               sandbox.calls().where((c) => c.args.first == 'init'),
               isEmpty,

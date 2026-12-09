@@ -23,6 +23,9 @@ STEPS:
    a script extracted earlier or already present in the checkout. If extraction
    fails, stop this step and report its tool checks as not run. Every count in
    this step comes from that list.
+   If the runner's note lines show `unreadable_skipped` above 0 or a `REFUSED`
+   line, report reduced coverage (some files or directories were not read),
+   never a clean pass.
 
 3. Collect the declared constraints:
    - `required_version` in each root's `terraform {}` block (`*.tf`, `*.tf.json`,

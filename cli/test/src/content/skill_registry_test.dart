@@ -78,7 +78,8 @@ void main() {
     test('weekly-audit-fixer ships its gate script', () {
       final fixer = SkillRegistry.findWorkflowById('weekly-audit-fixer')!;
       expect(fixer.assetDirectories, ['skills/weekly-audit-fixer/scripts']);
-      final script = p.join(root, fixer.assetDirectories.single, 'fixer_gates.py');
+      final script =
+          p.join(root, fixer.assetDirectories.single, 'fixer_gates.py');
       expect(File(script).existsSync(), isTrue, reason: 'missing $script');
     });
 
