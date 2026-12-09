@@ -89,8 +89,8 @@ or an internal failure exits non-zero.
   (`source = "./..."` or `"../..."`). A `provider "` block alone does not make
   a root: a module that declares one but is called by another directory is a
   child module. Roots are read from the staged copy (see the safety contract),
-  so a symlinked file is never followed and a path holding a newline is
-  refused (`REFUSED: ...` line, on stderr for `roots`). `.git`, `.terraform`,
+  so a symlinked file is never followed and a path holding a newline or a
+  carriage return is refused (`REFUSED: ...` line, on stderr for `roots`). `.git`, `.terraform`,
   `.terragrunt-cache`, `node_modules` and `vendor` are skipped at any depth,
   and so is the repository's top-level `reports` directory (a nested
   `modules/reports` is scanned).
@@ -112,7 +112,7 @@ or an internal failure exits non-zero.
 - `tflint` lints the same first 10 roots in the copy, always with an explicit
   `--config` pointing at a runner-owned empty configuration. Repository TFLint
   rules and plugins are not applied: `.tflint.hcl` and `.tflint.json` are
-  deleted from the copy, `tflint --init` never runs, and only TFLint's bundled
+  never copied, `tflint --init` never runs, and only TFLint's bundled
   default rules run. Exit 0 is `clean`, exit 2 (findings) is `issues`,
   anything else (exit 1: error or configuration failure) is `failed`. A root
   that holds any `*.tofu` or `*.tofu.json` file is `not_run` with reason
@@ -122,6 +122,20 @@ or an internal failure exits non-zero.
   unchanged). Each
   root prints `== root: <r> status: clean|issues|failed|not_run reason: <short>`
   and the compact findings, or the last 20 lines of a failure.
+
+Every subcommand that reads the copy (`roots`, `fmt`, `validate`, `tflint`)
+starts with the copy's note lines, before its own output (on stderr for
+`roots`, so its stdout stays the list of roots):
+
+- `symlinks_removed=<n>`: symlinks left out of the copy.
+- `unreadable_skipped=<n>`: files, and directories that cannot be read and
+  searched (the repository root included), that were left out. Everything
+  below such a directory is missing from the audit.
+- `REFUSED: <n> path(s) containing a newline or a carriage return were left
+  out of the copy`: printed only when there are such paths.
+
+A step that reads these lines reports `unreadable_skipped` above 0 or a
+`REFUSED` line as reduced coverage, never as a clean pass.
 
 ## Safety contract
 
@@ -139,14 +153,22 @@ or an internal failure exits non-zero.
 - The repository is never the working directory and is never written. The
   binaries run inside a copy of the working tree (without `.git`,
   `.terraform`, `node_modules`, `vendor`, `.terragrunt-cache`, `.tflint.d`,
-  `terraform.d`, the top-level `reports`, `.env` and `.env.*`, `*.tfvars` and
-  `*.tfvars.json` (the `*.example` and `*.sample` variants stay), `*.tfstate`
-  and `*.tfstate.*`, `*.pem`, `*.key`, `.tflint.json`, every symlink, and any
-  path holding a newline; unreadable files are skipped and counted as
-  `unreadable_skipped=N`) in a `mktemp -d`
-  directory outside the repository,
-  removed on exit, hangup, interrupt and termination. A `TMPDIR` inside the
-  repository is refused.
+  `terraform.d`, the top-level `reports`, and, matched without regard to case,
+  `.env*` (so `.envrc` and `.env.prod` too), `*.tfvars*` (`*.example` and
+  `*.sample` names stay), `*.tfstate*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`,
+  `id_rsa*`, `.terraformrc`, `terraform.rc`, `credentials.tfrc.json`,
+  `.tflint.hcl` and `.tflint.json`; and without every symlink and any path
+  holding a newline or a carriage return) in a `mktemp -d` directory outside
+  the repository, removed on exit, hangup, interrupt and termination. A
+  file matching those names is never listed or archived, so it never reaches
+  the temporary directory; every other readable file is copied, whatever it
+  holds (a secret in a file with another name is copied into the private
+  temporary directory). Files, and directories that cannot be read and
+  searched, are skipped and counted as `unreadable_skipped=N`. The copy is
+  built by `tar` with `--no-recursion` from the file list, and the build
+  fails, copying nothing, when `tar` reports anything but a file that
+  changed or vanished while it was read, or when the archive does not hold
+  the listed files. A `TMPDIR` inside the repository is refused.
 - Only these invocations exist: `<engine> version`, `<engine> fmt -check`,
   `<engine> init -backend=false -input=false`, `<engine> validate`,
   `tflint --version` and `tflint` itself (no `--init`). `terraform-docs`
@@ -155,8 +177,8 @@ or an internal failure exits non-zero.
   `plan`, `apply`, `state`, `test`, `import`, `destroy` or any other
   subcommand.
 - The copy is the only thing read: root discovery, `fmt`, `validate` and
-  `tflint` use it, symlinks are deleted from it (`symlinks_removed=<n>` is
-  printed), and each root's physical path is checked to lie under the copy
+  `tflint` use it, symlinks are never copied (`symlinks_removed=<n>` counts
+  them and is printed), and each root's physical path is checked to lie under the copy
   before a tool starts there (else `not_run` with reason `outside_copy`).
   `fmt` never prints a diff or source text, only file names.
 - The caller's `PATH` is used only to look up `terraform`, `tofu`,
@@ -178,7 +200,8 @@ or an internal failure exits non-zero.
   install; not executed by design), and nothing is ever installed or
   switched.
 - Binaries committed to the audited repository do not run. The copy leaves
-  out `.tflint.d`, `terraform.d`, `.tflint.hcl` and `.tflint.json`, and
+  out `.tflint.d`, `terraform.d`, `.tflint.hcl`, `.tflint.json`,
+  `.terraformrc`, `terraform.rc` and `credentials.tfrc.json`, and
   `TFLINT_PLUGIN_DIR` points at an empty directory in the temporary directory.
   TFLint always runs with the runner-owned empty `--config`, so a repository
   configuration (`plugin_dir`, plugin blocks, rules) is never parsed or
@@ -484,25 +507,46 @@ pick_engine() {
 }
 
 # Stages the working tree once in $tmp/src: without the usual heavy
-# directories, state, value, key and credential files, symlinks, tflint JSON
-# configuration or any path that holds a newline. Every later read and every
-# tool run uses this copy only.
+# directories, state, value, key and credential files, symlinks, tflint
+# configuration or any path that holds a newline or a carriage return. Every
+# later read and every tool run uses this copy only.
 nl='
 '
+cr=$(printf '\r')
 staged=
 src_real=
+# The walk of the working tree with the excluded directories pruned (./reports
+# only at the root, so modules/reports is kept); the arguments follow the prune.
+tree_find() {
+  LC_ALL=C find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
+      -o -name .tflint.d -o -name terraform.d -o -path ./reports \) -prune -o "$@"
+}
 copy_tree() {
   if [ -n "$staged" ]; then return 0; fi
   staged=1
   mkdir "$tmp/src"
-  # The file list is built first, with the excluded paths pruned (./reports
-  # only at the root, so modules/reports is kept) and secrets never listed, so
-  # nothing private reaches $TMPDIR. Unreadable files are counted and skipped.
-  find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
-      -o -name .tflint.d -o -name terraform.d -o -path ./reports -o -name "*$nl*" \) -prune -o \
-    -type f ! \( -name .env -o -name '.env.*' -o -name '*.tfvars' -o -name '*.tfvars.json' \
-      -o -name '*.tfstate' -o -name '*.tfstate.*' -o -name '*.pem' -o -name '*.key' \
-      -o -name .tflint.json -o -name .tflint.hcl \) -print 2>/dev/null >"$tmp/all.lst" || true
+  # Names that are never copied, matched without regard to case ($@ below; the
+  # same expression selects them for deletion from the copy).
+  set -- \( -iname '.env*' -o \( -iname '*.tfvars*' ! -iname '*.example' ! -iname '*.sample' \) \
+    -o -iname '*.tfstate*' -o -iname '*.pem' -o -iname '*.key' -o -iname '*.p12' -o -iname '*.pfx' \
+    -o -iname 'id_rsa*' -o -iname '.terraformrc' -o -iname 'terraform.rc' -o -iname 'credentials.tfrc.json' \
+    -o -iname '.tflint.hcl' -o -iname '.tflint.json' \)
+  # The file list is built first and a file matching the names above is never
+  # listed or archived, so it never reaches $TMPDIR. Every other readable file
+  # is copied, whatever it holds: the copy is a private mktemp -d directory,
+  # removed on exit. Unreadable files and directories are counted, not copied.
+  : >"$tmp/find.err"
+  : >"$tmp/find_d.err"
+  tree_find \( -name "*$nl*" -o -name "*$cr*" \) -prune -o -type d -print 2>"$tmp/find_d.err" >"$tmp/dirs.lst" || true
+  tree_find \( -name "*$nl*" -o -name "*$cr*" \) -prune -o -type f ! "$@" -print 2>"$tmp/find.err" >"$tmp/all.lst" || true
+  # A walk error other than a directory it may not enter, or a path that
+  # vanished meanwhile, is fatal: a partial list is never staged.
+  bad_find=$(cat "$tmp/find_d.err" "$tmp/find.err" |
+    grep -Ev -e 'Permission denied$' -e 'No such file or directory$' -e '^[[:space:]]*$' || true)
+  if [ -n "$bad_find" ]; then
+    printf '%s\n' "$bad_find" >&2
+    exit 1
+  fi
   : >"$tmp/files.lst"
   : >"$tmp/unreadable.lst"
   while IFS= read -r f; do
@@ -513,34 +557,63 @@ copy_tree() {
     fi
   done <"$tmp/all.lst"
   n_unreadable=$(wc -l <"$tmp/unreadable.lst" | tr -d '[:space:]')
-  n_links=$(find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
-      -o -name .tflint.d -o -name terraform.d -o -path ./reports -o -name "*$nl*" \) -prune -o \
-    -type l -print 2>/dev/null | wc -l | tr -d '[:space:]')
-  n_nl=$(find . -name "*$nl*" -prune -exec printf '.' \; 2>/dev/null | wc -c | tr -d '[:space:]')
+  # A directory that cannot be read and searched hides everything under it
+  # (the root "." included), so it counts as skipped too.
+  n_dirs=0
+  while IFS= read -r d; do
+    if [ ! -r "$d" ] || [ ! -x "$d" ]; then n_dirs=$((n_dirs + 1)); fi
+  done <"$tmp/dirs.lst"
+  n_denied=$(grep -c 'Permission denied$' "$tmp/find.err" || true)
+  if [ "$n_dirs" -eq 0 ] && [ "$n_denied" -gt 0 ]; then n_dirs=$n_denied; fi
+  n_unreadable=$((n_unreadable + n_dirs))
+  # The two counts below repeat the walk; its errors were handled above.
+  n_links=$(tree_find \( -name "*$nl*" -o -name "*$cr*" \) -prune -o -type l -print 2>/dev/null | wc -l | tr -d '[:space:]')
+  n_nl=$(tree_find \( -name "*$nl*" -o -name "*$cr*" \) -prune -exec printf '.' \; 2>/dev/null | wc -c | tr -d '[:space:]')
+  # GNU tar unquotes backslashes in a -T list unless told not to.
+  tar_gnu=
+  if tar --version 2>/dev/null | grep -q 'GNU tar'; then tar_gnu='--no-unquote --verbatim-files-from'; fi
   # A file that changes or vanishes while it is read (another process writing
-  # in the tree) is not fatal; any other tar error is.
+  # in the tree) is not fatal; any other tar error is, and so is an archive
+  # whose entry count is not the file list less the files that vanished.
   tar_rc=0
-  tar -cf "$tmp/src.tar" -T "$tmp/files.lst" 2>"$tmp/tar.err" || tar_rc=$?
+  LC_ALL=C tar -cf "$tmp/src.tar" --no-recursion $tar_gnu -T "$tmp/files.lst" 2>"$tmp/tar.err" || tar_rc=$?
   if [ "$tar_rc" -ne 0 ]; then
-    if [ "$tar_rc" -ne 1 ] || grep -Ev 'file changed as we read it|File removed before we read it|No such file or directory|Cannot stat|^tar: \(null\)$|^tar: Exiting with failure status|^[[:space:]]*$' "$tmp/tar.err" | grep -q .; then
+    if [ "$tar_rc" -gt 2 ]; then
+      cat "$tmp/tar.err" >&2
+      exit 1
+    fi
+    bad_tar=$(grep -Ev -e '^tar: .*: file changed as we read it$' \
+      -e '^tar: .*: File shrank by .* padding with zeros$' \
+      -e '^tar: .*: Cannot stat: No such file or directory$' \
+      -e '^tar: .*: File removed before we read it$' \
+      -e '^tar: Error exit delayed from previous errors\.$' \
+      -e '^tar: Exiting with failure status due to previous errors$' \
+      -e '^[[:space:]]*$' "$tmp/tar.err" || true)
+    if [ -n "$bad_tar" ]; then
       cat "$tmp/tar.err" >&2
       exit 1
     fi
   fi
-  rm -f "$tmp/files.lst" "$tmp/all.lst" "$tmp/unreadable.lst" "$tmp/tar.err"
-  (cd "$tmp/src" && tar -xf ../src.tar)
+  n_listed=$(wc -l <"$tmp/files.lst" | tr -d '[:space:]')
+  n_vanished=$(grep -Ec -e '^tar: .*: Cannot stat: No such file or directory$' -e '^tar: .*: File removed before we read it$' "$tmp/tar.err" || true)
+  n_archived=$(LC_ALL=C tar -tf "$tmp/src.tar" | wc -l | tr -d '[:space:]')
+  if [ "$n_archived" -ne $((n_listed - n_vanished)) ]; then
+    echo "tf-static: the copy holds $n_archived entries, expected $((n_listed - n_vanished)); refusing" >&2
+    exit 1
+  fi
+  rm -f "$tmp/files.lst" "$tmp/all.lst" "$tmp/dirs.lst" "$tmp/unreadable.lst" "$tmp/tar.err" "$tmp/find.err" "$tmp/find_d.err"
+  (cd "$tmp/src" && LC_ALL=C tar -xf ../src.tar --no-recursion)
   rm -f "$tmp/src.tar"
   rm -rf "$tmp/src/reports"
   src_real=$(cd -P "$tmp/src" && pwd -P)
   find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache \) -prune -exec rm -rf {} +
-  find "$tmp/src" -type f \( -name '.env' -o -name '.env.*' -o -name '*.tfvars' -o -name '*.tfvars.json' \
-    -o -name '*.tfstate' -o -name '*.tfstate.*' -o -name '*.pem' -o -name '*.key' -o -name .tflint.json -o -name .tflint.hcl \) -exec rm -f {} +
+  find "$tmp/src" -type f "$@" -exec rm -f {} +
   find "$tmp/src" -type l -exec rm -f {} +
-  find "$tmp/src" -name "*$nl*" -prune -exec rm -rf {} +
+  find "$tmp/src" \( -name "*$nl*" -o -name "*$cr*" \) -prune -exec rm -rf {} +
   {
     echo "symlinks_removed=$n_links"
     echo "unreadable_skipped=$n_unreadable"
-    if [ "$n_nl" -gt 0 ]; then echo "REFUSED: $n_nl path(s) containing a newline were left out of the copy"; fi
+    if [ "$n_nl" -gt 0 ]; then echo "REFUSED: $n_nl path(s) containing a newline or a carriage return were left out of the copy"; fi
   } >"$tmp/notes"
 }
 
