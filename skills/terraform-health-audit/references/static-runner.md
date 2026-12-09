@@ -1,0 +1,526 @@
+# Static Runner
+
+> The fixed POSIX `sh` script the Terraform health audit uses to run
+> `terraform` or `tofu`, and `tflint`, statically: it finds the root modules,
+> checks formatting, validates and lints them in a throwaway copy of the
+> repository, with a scrubbed environment that carries no cloud credential,
+> and it never plans, applies, or touches state. It is not a step of its
+> own: every step that needs a tool extracts it with the command below and
+> calls it. Never retype or edit it during an audit.
+
+---
+
+## Extraction
+
+Run this from the audited repository's root, with the placeholder replaced by
+the path of this file (`static-runner.md`, in the same directory as the
+reference file of the step you are on). It refuses a symlinked `reports`,
+`reports/.artifacts`, `reports/.artifacts/terraform-health-audit` or target
+file, creates the directory, and rewrites the script fresh every time:
+
+```sh
+( set -eu; src="<path of static-runner.md>"; d=reports/.artifacts/terraform-health-audit
+  for p in reports reports/.artifacts "$d" "$d/tf-static.sh"; do
+    if [ -L "$p" ]; then echo "$p is a symlink; remove it and extract again" >&2; exit 1; fi
+  done
+  mkdir -p "$d"
+  awk '/^<!-- tf-static\.sh:begin -->$/ {m=1; next} /^<!-- tf-static\.sh:end -->$/ {m=0} m && /^```/ {next} m' "$src" > "$d/tf-static.sh"
+  test -s "$d/tf-static.sh" && sh -n "$d/tf-static.sh" )
+```
+
+Then call a subcommand from the same root:
+
+```sh
+sh reports/.artifacts/terraform-health-audit/tf-static.sh <subcommand>
+```
+
+Never retype or edit the script, and never call `terraform`, `tofu` or
+`tflint` directly: every call goes through the script, which is the only
+place the credential scrubbing lives. If the extraction fails, stop and
+report it.
+
+## Subcommands
+
+Run from the audited repository's root. Anything else, or no subcommand,
+prints the usage to stderr and exits 2 without running any binary (`plan`,
+`apply`, `state`, `test`, `import`, `destroy`, `refresh`, `console`,
+`output`, `workspace`, `login`, `taint` and `force-unlock` are all just
+unknown). A data outcome, including a failed tool, exits 0; only misuse (2)
+or an internal failure exits non-zero.
+
+- `tools` prints `key=value` lines: `terraform`, `tofu`, `tflint` and
+  `terraform_docs` as an absolute path, `NOT_INSTALLED` or
+  `NOT_RUN:<manager>` (`mise`, `asdf`, `tenv` or `tfenv`: a version-manager
+  shim or proxy, which the script never executes), each followed by its
+  `*_version` (`x.y.z` or `unknown`), then `engine=terraform|tofu|none`.
+  Terraform is the engine unless the repository pins OpenTofu (a
+  `.opentofu-version` file or any `*.tofu` file); then only `tofu` can be the
+  engine, and `none` when it is missing.
+- `roots` lists the root modules, one per line, relative with `./` stripped
+  (`.` for the repository root). A root is a directory with `*.tf`,
+  `*.tf.json`, `*.tofu` or `*.tofu.json` files that has a `backend "` or
+  `cloud {` block, or a `provider "` block, or that no other directory uses
+  as a local module (`source = "./..."` or `"../..."`). `.git`, `.terraform`,
+  `.terragrunt-cache`, `node_modules`, `vendor` and `reports` are skipped.
+  Order: backend roots, then provider-only roots, then the rest, each group
+  sorted with `LC_ALL=C`.
+- `fmt` runs `<engine> fmt -check -recursive -diff` in the copy, prints its
+  output (first 400 lines), and ends with
+  `fmt_status=clean|unformatted|not_run:<reason>`.
+- `validate` takes the first 10 roots from `roots` (the rest print as
+  `status: not_run reason: limit`), makes one copy and one shared plugin
+  cache, and per root runs `init -backend=false -input=false -no-color` then
+  `validate -json -no-color`. Each root prints
+  `== root: <r> status: ok|invalid|init_failed|not_run reason: <short>`
+  followed by the validate JSON, or by the last 20 lines of the init output
+  when init failed. An init that fails on credentials or a private module,
+  registry or repository is `not_run` with reason `private_source_or_auth`;
+  nothing is retried with credentials. The last line is
+  `providers_downloaded=<host/namespace/type@version list, or none>`.
+- `tflint` lints the same first 10 roots in the copy, with
+  `--config <root>/.tflint.hcl` when that file exists. It runs
+  `tflint --init` only when `.tflint.hcl` has plugin blocks and every
+  `source =` line is exactly `"github.com/terraform-linters/<name>"`;
+  otherwise it prints a note and skips the init. Each root prints
+  `== root: <r> status: clean|issues|failed|not_run reason: <short>`
+  and the compact findings, or the last 20 lines of a failure.
+
+## Safety contract
+
+- No credential reaches a tool. Every binary runs through one function that
+  starts it with `env -i` and only fixed variables: a `PATH` of the directories
+  of `git` and `ssh` plus `/usr/bin:/bin`, a `HOME` inside the temporary
+  directory, `TF_CLI_CONFIG_FILE=/dev/null`, the automation and no-prompt
+  switches, a git and ssh configuration that reads nothing and asks for
+  nothing, the version-manager auto-install switches set to `false`, and the
+  cloud metadata endpoints disabled or pointed at a closed port. `AWS_*`,
+  `GOOGLE_*`, `ARM_*`, `AZURE_*`, `TF_TOKEN_*`, `TF_VAR_*`, `GITHUB_TOKEN`,
+  `SSH_AUTH_SOCK` and `KUBECONFIG` are not in it.
+- The repository is never the working directory and is never written. The
+  binaries run inside a copy of the working tree (without `.git`,
+  `.terraform`, state files, `reports`, `node_modules`, `vendor` or
+  `.terragrunt-cache`) in a `mktemp -d` directory outside the repository,
+  removed on exit, hangup, interrupt and termination. A `TMPDIR` inside the
+  repository is refused.
+- Only these invocations exist: `<engine> version`, `<engine> fmt -check`,
+  `<engine> init -backend=false -input=false`, `<engine> validate`,
+  `tflint --version`, `tflint --init` and `tflint` itself, plus
+  `--version` for `terraform-docs`. `init` never runs without
+  `-backend=false`, so no backend is configured and no state is read. There
+  is no code path for `plan`, `apply`, `state`, `test`, `import`, `destroy`
+  or any other subcommand.
+- Binaries are resolved with `command -v` before the environment is scrubbed
+  and run by absolute path. A path (or symlink target) under an `asdf`,
+  `mise`, `tenv` or `tfenv` shim or proxy directory is not executed: it is
+  reported as `NOT_RUN:<manager>`, and nothing is ever installed or
+  switched.
+- `tflint --init` downloads a plugin only from `github.com/terraform-linters/`
+  and only when the configuration names nothing else.
+- "Static" is not "offline". `init` still downloads public providers and
+  modules without credentials, and `validate` starts the provider binaries to
+  read their schemas, so the audited repository's provider and module
+  choices do run code from the registries. A private module, registry or
+  provider makes `validate` `not_run`, never a retry with credentials, and an
+  audit must record that as unvalidated rather than as clean.
+
+<!-- tf-static.sh:begin -->
+```sh
+#!/bin/sh
+# Static Terraform/OpenTofu/tflint runner for the terraform-health-audit skill.
+# Run from the audited repository's root: tf-static.sh tools|roots|fmt|validate|tflint
+# Only version, fmt -check, init -backend=false and validate (and tflint's
+# --version, --init and lint) exist here. Every binary runs in a temporary
+# copy of the tree under a scrubbed environment.
+set -eu
+
+ROOT_LIMIT=10
+BACKEND_RE='(^|[[:space:]])backend[[:space:]]+"|(^|[[:space:]])cloud[[:space:]]*\{|"backend"[[:space:]]*:|"cloud"[[:space:]]*:'
+PROVIDER_RE='(^|[[:space:]])provider[[:space:]]+"|"provider"[[:space:]]*:'
+
+usage() {
+  echo 'usage: tf-static.sh tools|roots|fmt|validate|tflint' >&2
+}
+
+case ${1:-} in
+  tools | roots | fmt | validate | tflint) ;;
+  *) usage; exit 2 ;;
+esac
+if [ "$#" -ne 1 ]; then usage; exit 2; fi
+cmd=$1
+
+# Name of the version manager when the path, or any symlink hop of it, is a
+# shim or proxy; empty otherwise.
+manager_of() {
+  cur=$1
+  hops=0
+  while [ -n "$cur" ] && [ "$hops" -lt 10 ]; do
+    case $cur in
+      */.asdf/shims/* | */asdf/shims/*) echo asdf; return 0 ;;
+      */mise/shims/* | */.local/share/mise/* | */.mise/*) echo mise; return 0 ;;
+      */.tenv/* | */tenv/*) echo tenv; return 0 ;;
+      */.tfenv/bin/* | */tfenv/*/bin/*) echo tfenv; return 0 ;;
+    esac
+    if [ ! -L "$cur" ]; then return 0; fi
+    next=$(readlink "$cur") || return 0
+    case $next in
+      /*) ;;
+      *) next=$(dirname "$cur")/$next ;;
+    esac
+    cur=$next
+    hops=$((hops + 1))
+  done
+  return 0
+}
+
+is_path() {
+  case $1 in
+    /*) return 0 ;;
+  esac
+  return 1
+}
+
+# Prints an absolute path, NOT_INSTALLED, or NOT_RUN:<manager>.
+resolve() {
+  found=$(command -v "$1" 2>/dev/null) || found=
+  if ! is_path "$found"; then echo NOT_INSTALLED; return 0; fi
+  mgr=$(manager_of "$found")
+  if [ -n "$mgr" ]; then echo "NOT_RUN:$mgr"; else echo "$found"; fi
+  return 0
+}
+
+state_reason() {
+  case $1 in
+    NOT_RUN:*) echo "${1#NOT_RUN:}" ;;
+    *) echo not_installed ;;
+  esac
+}
+
+# Directory of a helper the tools may call; never a version-manager shim dir.
+helper_dir() {
+  found=$(command -v "$1" 2>/dev/null) || found=
+  if is_path "$found" && [ -z "$(manager_of "$found")" ]; then dirname "$found"; fi
+  return 0
+}
+
+# Everything is resolved here, before the environment is scrubbed.
+terraform_state=$(resolve terraform)
+tofu_state=$(resolve tofu)
+tflint_state=$(resolve tflint)
+tdocs_state=$(resolve terraform-docs)
+
+SAFE_PATH=/usr/bin:/bin
+for hd in "$(helper_dir git)" "$(helper_dir ssh)"; do
+  case ":$SAFE_PATH:" in
+    *":$hd:"*) ;;
+    *) if [ -n "$hd" ]; then SAFE_PATH="$hd:$SAFE_PATH"; fi ;;
+  esac
+done
+
+tmp_base=${TMPDIR:-/tmp}
+tmp=$(mktemp -d "${tmp_base%/}/tf-static.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+repo_real=$(pwd -P)
+tmp_real=$(cd "$tmp" && pwd -P)
+case $tmp_real/ in
+  "$repo_real"/*) echo 'tf-static: TMPDIR is inside the repository; refusing' >&2; exit 2 ;;
+esac
+mkdir "$tmp/home" "$tmp/plugin-cache"
+
+WORK=$tmp
+
+# The only way a binary is started: absolute path, empty environment but the
+# variables below, working directory $WORK (a path inside the temporary copy).
+run_scrubbed() {
+  (
+    cd "$WORK"
+    exec /usr/bin/env -i \
+      PATH="$SAFE_PATH" \
+      HOME="$tmp/home" \
+      TMPDIR="$tmp" \
+      TF_IN_AUTOMATION=1 \
+      TF_INPUT=0 \
+      CHECKPOINT_DISABLE=1 \
+      TF_CLI_CONFIG_FILE=/dev/null \
+      TF_PLUGIN_CACHE_DIR="$tmp/plugin-cache" \
+      GIT_CONFIG_NOSYSTEM=1 \
+      GIT_CONFIG_GLOBAL=/dev/null \
+      GIT_TERMINAL_PROMPT=0 \
+      GIT_ASKPASS=/usr/bin/false \
+      GIT_SSH_COMMAND="ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityFile=/dev/null" \
+      TFENV_AUTO_INSTALL=false \
+      TENV_AUTO_INSTALL=false \
+      MISE_NOT_FOUND_AUTO_INSTALL=false \
+      MISE_EXEC_AUTO_INSTALL=false \
+      AWS_EC2_METADATA_DISABLED=true \
+      GCE_METADATA_HOST=127.0.0.1:1 \
+      LC_ALL=C \
+      "$@" </dev/null
+  )
+}
+
+tf_files() {
+  find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor -o -name reports \) -prune -o \
+    -type f \( -name '*.tf' -o -name '*.tf.json' -o -name '*.tofu' -o -name '*.tofu.json' \) -print
+}
+
+# The code of one directory's own files, without comment lines.
+dir_code() {
+  for f in "$1"/*.tf "$1"/*.tf.json "$1"/*.tofu "$1"/*.tofu.json; do
+    if [ -f "$f" ]; then cat "$f"; fi
+  done | grep -Ev '^[[:space:]]*(#|//)' || true
+}
+
+compute_roots() {
+  : >"$tmp/refs"
+  : >"$tmp/g1"
+  : >"$tmp/g2"
+  : >"$tmp/g3"
+  tf_files | sed 's|/[^/]*$||; s|^\./||' | LC_ALL=C sort -u >"$tmp/dirs"
+  while IFS= read -r d; do
+    dir_code "$d" |
+      sed -n -e 's/^[[:space:]]*source[[:space:]]*=[[:space:]]*"\(\.\.\{0,1\}\/[^"]*\)".*/\1/p' \
+        -e 's/^.*"source"[[:space:]]*:[[:space:]]*"\(\.\.\{0,1\}\/[^"]*\)".*/\1/p' |
+      awk -v base="$d" '{
+        n = split(base "/" $0, p, "/"); k = 0
+        for (i = 1; i <= n; i++) {
+          if (p[i] == "" || p[i] == ".") continue
+          if (p[i] == "..") { if (k > 0) k--; continue }
+          s[++k] = p[i]
+        }
+        out = ""
+        for (i = 1; i <= k; i++) { if (i > 1) out = out "/"; out = out s[i] }
+        if (out == "") out = "."
+        print out
+      }' >>"$tmp/refs"
+  done <"$tmp/dirs"
+  while IFS= read -r d; do
+    code=$(dir_code "$d")
+    if printf '%s\n' "$code" | grep -Eq "$BACKEND_RE"; then
+      echo "$d" >>"$tmp/g1"
+    elif printf '%s\n' "$code" | grep -Eq "$PROVIDER_RE"; then
+      echo "$d" >>"$tmp/g2"
+    elif ! grep -Fxq -- "$d" "$tmp/refs"; then
+      echo "$d" >>"$tmp/g3"
+    fi
+  done <"$tmp/dirs"
+  for g in g1 g2 g3; do LC_ALL=C sort "$tmp/$g"; done >"$tmp/roots.txt"
+}
+
+# Sets ENGINE, ENGINE_BIN and, when there is none, ENGINE_WHY.
+pick_engine() {
+  ENGINE=none
+  ENGINE_BIN=
+  ENGINE_WHY=no_engine
+  order='terraform tofu'
+  if [ -f .opentofu-version ] || tf_files | grep -Eq '\.tofu(\.json)?$'; then
+    order=tofu
+    ENGINE_WHY=opentofu_pinned_but_unavailable
+  fi
+  for e in $order; do
+    case $e in
+      terraform) st=$terraform_state ;;
+      *) st=$tofu_state ;;
+    esac
+    if is_path "$st"; then
+      ENGINE=$e
+      ENGINE_BIN=$st
+      ENGINE_WHY=
+      return 0
+    fi
+    case $st in
+      NOT_RUN:*) ENGINE_WHY=${st#NOT_RUN:} ;;
+    esac
+  done
+  return 0
+}
+
+copy_tree() {
+  mkdir "$tmp/src"
+  tar -cf "$tmp/src.tar" --exclude=.git --exclude=.terraform --exclude='*.tfstate' --exclude='*.tfstate.*' --exclude=reports --exclude=node_modules --exclude=vendor --exclude=.terragrunt-cache .
+  (cd "$tmp/src" && tar -xf ../src.tar)
+  rm -f "$tmp/src.tar"
+}
+
+header() {
+  printf '== root: %s status: %s reason: %s\n' "$1" "$2" "$3"
+}
+
+# Calls "$1 <root>" for the first ROOT_LIMIT roots; the rest, or all of them
+# when "$2" holds a reason, are reported as not run.
+each_root() {
+  n=0
+  while IFS= read -r r; do
+    n=$((n + 1))
+    if [ "$n" -gt "$ROOT_LIMIT" ]; then
+      header "$r" not_run limit
+    elif [ -n "$2" ]; then
+      header "$r" not_run "$2"
+    else
+      "$1" "$r"
+    fi
+  done <"$tmp/roots.txt"
+}
+
+tool_line() {
+  ver=unknown
+  if is_path "$2"; then
+    WORK=$tmp
+    vout=$(run_scrubbed "$2" "$3" 2>/dev/null) || vout=
+    v=$(printf '%s\n' "$vout" | sed -n '1s/^[^0-9]*\([0-9][0-9]*\(\.[0-9][0-9]*\)*\).*/\1/p')
+    if [ -n "$v" ]; then ver=$v; fi
+  fi
+  printf '%s=%s\n%s_version=%s\n' "$1" "$2" "$1" "$ver"
+}
+
+cmd_tools() {
+  tool_line terraform "$terraform_state" version
+  tool_line tofu "$tofu_state" version
+  tool_line tflint "$tflint_state" --version
+  tool_line terraform_docs "$tdocs_state" --version
+  pick_engine
+  echo "engine=$ENGINE"
+}
+
+cmd_roots() {
+  compute_roots
+  cat "$tmp/roots.txt"
+}
+
+cmd_fmt() {
+  pick_engine
+  if [ "$ENGINE" = none ]; then echo "fmt_status=not_run:$ENGINE_WHY"; return 0; fi
+  copy_tree
+  WORK=$tmp/src
+  rc=0
+  out=$(run_scrubbed "$ENGINE_BIN" fmt -check -recursive -diff 2>&1) || rc=$?
+  if [ -n "$out" ]; then
+    printf '%s\n' "$out" | sed -n '1,400p'
+    if [ "$(printf '%s\n' "$out" | wc -l)" -gt 400 ]; then echo '... fmt output truncated at 400 lines'; fi
+  fi
+  case $rc in
+    0) echo fmt_status=clean ;;
+    3) echo fmt_status=unformatted ;;
+    *) echo "fmt_status=not_run:exit_$rc" ;;
+  esac
+}
+
+init_reason() {
+  if printf '%s\n' "$1" | grep -Eqi '(^|[^0-9.])40[13]([^0-9.]|$)|unauthorized|forbidden|tofu login|terraform login|credentials|could not read username|permission denied|host key verification|repository not found|authentication'; then
+    echo private_source_or_auth
+  elif printf '%s\n' "$1" | grep -Eqi 'no such host|dial tcp|timeout|timed out|connection refused|unreachable|could not connect'; then
+    echo network
+  elif printf '%s\n' "$1" | grep -Eqi 'download module|module source'; then
+    echo module_source
+  else
+    echo init_error
+  fi
+}
+
+validate_root() {
+  WORK=$tmp/src/$1
+  if [ ! -d "$WORK" ]; then header "$1" not_run missing_in_copy; return 0; fi
+  rc=0
+  iout=$(run_scrubbed "$ENGINE_BIN" init -backend=false -input=false -no-color 2>&1) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    why=$(init_reason "$iout")
+    if [ "$why" = private_source_or_auth ]; then st=not_run; else st=init_failed; fi
+    header "$1" "$st" "$why"
+    printf '%s\n' "$iout" | tail -n 20
+    return 0
+  fi
+  rc=0
+  vout=$(run_scrubbed "$ENGINE_BIN" validate -json -no-color 2>&1) || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    header "$1" ok none
+    printf '%s\n' "$vout"
+  elif printf '%s\n' "$vout" | grep -Eq '"valid"[[:space:]]*:[[:space:]]*false'; then
+    header "$1" invalid validate_errors
+    printf '%s\n' "$vout"
+  else
+    header "$1" not_run "validate_exit_$rc"
+    printf '%s\n' "$vout" | tail -n 20
+  fi
+}
+
+downloaded_providers() {
+  list=$(cd "$tmp/plugin-cache" && find . -type d |
+    awk -F/ 'NF == 5 { print $2 "/" $3 "/" $4 "@" $5 }' | LC_ALL=C sort | paste -sd, -)
+  if [ -n "$list" ]; then echo "$list"; else echo none; fi
+}
+
+cmd_validate() {
+  pick_engine
+  compute_roots
+  skip=
+  if [ "$ENGINE" = none ]; then skip=$ENGINE_WHY; fi
+  echo "engine=$ENGINE"
+  if [ ! -s "$tmp/roots.txt" ]; then echo 'note: no terraform root modules found'; fi
+  if [ -z "$skip" ] && [ -s "$tmp/roots.txt" ]; then copy_tree; fi
+  each_root validate_root "$skip"
+  echo "providers_downloaded=$(downloaded_providers)"
+}
+
+# --init is allowed only when every source line names the terraform-linters org.
+tflint_init_allowed() {
+  grep -Eq '^[[:space:]]*plugin[[:space:]]+"' "$1" || return 1
+  bad=$(grep -E 'source[[:space:]]*=' "$1" |
+    grep -Ev '^[[:space:]]*source[[:space:]]*=[[:space:]]*"github\.com/terraform-linters/[A-Za-z0-9._-]+"[[:space:]]*(#.*)?$' || true)
+  [ -z "$bad" ] || return 1
+  grep -Eq '^[[:space:]]*source[[:space:]]*=' "$1"
+}
+
+tflint_root() {
+  WORK=$tmp/src/$1
+  cfg=$WORK/.tflint.hcl
+  if [ ! -d "$WORK" ]; then header "$1" not_run missing_in_copy; return 0; fi
+  if [ -f "$cfg" ]; then
+    if tflint_init_allowed "$cfg"; then
+      rc=0
+      iout=$(run_scrubbed "$tflint_state" --init --config "$cfg" 2>&1) || rc=$?
+      if [ "$rc" -ne 0 ]; then
+        header "$1" failed tflint_init_failed
+        printf '%s\n' "$iout" | tail -n 20
+        return 0
+      fi
+    else
+      echo "note: tflint --init skipped for $1: plugin sources are not all github.com/terraform-linters/"
+    fi
+  fi
+  rc=0
+  if [ -f "$cfg" ]; then
+    lout=$(run_scrubbed "$tflint_state" --format compact --config "$cfg" 2>&1) || rc=$?
+  else
+    lout=$(run_scrubbed "$tflint_state" --format compact 2>&1) || rc=$?
+  fi
+  case $rc in
+    0) header "$1" clean none ;;
+    3) header "$1" issues findings ;;
+    *)
+      if printf '%s\n' "$lout" | grep -q 'tflint --init'; then why=plugin_not_installed; else why=exit_$rc; fi
+      header "$1" failed "$why"
+      printf '%s\n' "$lout" | tail -n 20
+      return 0
+      ;;
+  esac
+  if [ -n "$lout" ]; then printf '%s\n' "$lout"; fi
+}
+
+cmd_tflint() {
+  compute_roots
+  skip=
+  if ! is_path "$tflint_state"; then skip=tflint_$(state_reason "$tflint_state"); fi
+  if [ ! -s "$tmp/roots.txt" ]; then echo 'note: no terraform root modules found'; fi
+  if [ -z "$skip" ] && [ -s "$tmp/roots.txt" ]; then copy_tree; fi
+  each_root tflint_root "$skip"
+}
+
+case $cmd in
+  tools) cmd_tools ;;
+  roots) cmd_roots ;;
+  fmt) cmd_fmt ;;
+  validate) cmd_validate ;;
+  tflint) cmd_tflint ;;
+esac
+```
+<!-- tf-static.sh:end -->
