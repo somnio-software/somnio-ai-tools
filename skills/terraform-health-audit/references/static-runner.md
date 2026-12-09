@@ -9,6 +9,8 @@
 > own: every step that needs a tool extracts it with the command below and
 > calls it. Never retype or edit it during an audit.
 
+---
+
 ## Trust boundary
 
 `init -backend=false` downloads providers and modules and `validate` loads
@@ -20,8 +22,6 @@ repositories you trust. On a repository you do not trust, call only `tools`,
 record the `validate` and `tflint` steps as `NOT_RUN` with reason
 `untrusted_repository`.
 
----
-
 ## Extraction
 
 Run this from the audited repository's root, with the placeholder replaced by
@@ -30,24 +30,28 @@ reference file of the step you are on). It refuses a symlinked `reports`,
 `reports/.artifacts`, `reports/.artifacts/terraform-health-audit` or target
 file, creates the directory, and rewrites the script fresh every time. It
 writes to a temporary file next to the target and moves it into place, so a
-second extraction running at the same time never leaves a half-written script:
+second extraction running at the same time never leaves a half-written script.
+The command calls `awk`, `mkdir`, `mv`, `rm` and `sh` by absolute path (they
+exist there on macOS and on Debian and Ubuntu), so an executable of the same
+name on the caller's `PATH` or in the repository is never run; `test`, `[` and
+`trap` are shell builtins:
 
 ```sh
 ( set -eu; src="<path of static-runner.md>"; d=reports/.artifacts/terraform-health-audit
   for p in reports reports/.artifacts "$d" "$d/tf-static.sh" "$d/tf-static.sh.$$"; do
     if [ -L "$p" ]; then echo "$p is a symlink; remove it and extract again" >&2; exit 1; fi
   done
-  mkdir -p "$d"
-  trap 'rm -f "$d/tf-static.sh.$$"' EXIT
-  awk '/^<!-- tf-static\.sh:begin -->$/ {m=1; next} /^<!-- tf-static\.sh:end -->$/ {m=0} m && /^```/ {next} m' "$src" > "$d/tf-static.sh.$$"
-  mv -f "$d/tf-static.sh.$$" "$d/tf-static.sh"
-  test -s "$d/tf-static.sh" && sh -n "$d/tf-static.sh" )
+  /bin/mkdir -p "$d"
+  trap '/bin/rm -f "$d/tf-static.sh.$$"' EXIT
+  /usr/bin/awk '/^<!-- tf-static\.sh:begin -->$/ {m=1; next} /^<!-- tf-static\.sh:end -->$/ {m=0} m && /^```/ {next} m' "$src" > "$d/tf-static.sh.$$"
+  /bin/mv -f "$d/tf-static.sh.$$" "$d/tf-static.sh"
+  test -s "$d/tf-static.sh" && /bin/sh -n "$d/tf-static.sh" )
 ```
 
 Then call a subcommand from the same root:
 
 ```sh
-sh reports/.artifacts/terraform-health-audit/tf-static.sh <subcommand>
+/bin/sh reports/.artifacts/terraform-health-audit/tf-static.sh <subcommand>
 ```
 
 Never retype or edit the script, and never call `terraform`, `tofu` or
@@ -110,15 +114,20 @@ or an internal failure exits non-zero.
   rules and plugins are not applied: `.tflint.hcl` and `.tflint.json` are
   deleted from the copy, `tflint --init` never runs, and only TFLint's bundled
   default rules run. Exit 0 is `clean`, exit 2 (findings) is `issues`,
-  anything else (exit 1: error or configuration failure) is `failed`. Each
+  anything else (exit 1: error or configuration failure) is `failed`. A root
+  that holds both `X.tf` and `X.tofu` (or `X.tf.json` and `X.tofu.json`) of the
+  same file is `not_run` with reason `tofu_override`: OpenTofu uses the `.tofu`
+  file while TFLint reads the `.tf` one, so the lint would not match what
+  OpenTofu validates (`validate` itself is unchanged). Each
   root prints `== root: <r> status: clean|issues|failed|not_run reason: <short>`
   and the compact findings, or the last 20 lines of a failure.
 
 ## Safety contract
 
 - No credential reaches a tool. Every binary runs through one function that
-  starts it with `env -i` and only fixed variables: a `PATH` of the started
-  binary's own canonical directory plus `/usr/bin:/bin:/usr/sbin:/sbin`, a `HOME` inside the temporary
+  starts it, by its canonical absolute path, with `env -i` and only fixed
+  variables: a `PATH` of exactly `/usr/bin:/bin:/usr/sbin:/sbin` (the binary's
+  own directory is not added), a `HOME` inside the temporary
   directory, `TF_CLI_CONFIG_FILE=/dev/null`, the automation and no-prompt
   switches, a git and ssh configuration that reads nothing and asks for
   nothing, the version-manager auto-install switches set to `false`, a
@@ -153,7 +162,10 @@ or an internal failure exits non-zero.
   utility (`tar`, `find`, `sed`, `awk`, `git`, `ssh` and the rest) is resolved
   from `/usr/bin:/bin:/usr/sbin:/sbin`, so an executable placed on the caller's
   `PATH` or in the repository is never run by the staging code or by a child
-  process.
+  process. Because a child process sees only those system directories, the
+  `git` and `ssh` that fetch module sources are the ones found there; a `git`
+  installed outside them makes a git module source fail, which is reported as a
+  failed or `not_run` init, never as a wrong pass.
 - Binaries are resolved with `command -v` on that caller `PATH`,
   canonicalized (every symlink component resolved) and run by that absolute
   path. A binary whose canonical path lies inside the audited repository, or
@@ -168,7 +180,8 @@ or an internal failure exits non-zero.
   `TFLINT_PLUGIN_DIR` points at an empty directory in the temporary directory.
   TFLint always runs with the runner-owned empty `--config`, so a repository
   configuration (`plugin_dir`, plugin blocks, rules) is never parsed or
-  applied and no plugin is installed or started.
+  applied. TFLint may start its own bundled ruleset plugin; no plugin from the
+  repository is installed or started, and `tflint --init` never runs.
 - "Static" means no backend, no state and no plan or apply; it does not
   mean network-free. `init` downloads public providers and modules without
   credentials, and `validate` starts the provider binaries to read their schemas, so the
@@ -330,14 +343,12 @@ WORK=$tmp
 
 # The only way a binary is started: absolute path, empty environment but the
 # variables below, working directory $WORK (a path inside the temporary copy).
-# Its PATH is the binary's own canonical directory plus the trusted system
-# directories.
+# Its PATH is the trusted system directories only.
 run_scrubbed() {
   (
-    rs_bin_dir=$(dirname "$1")
     cd "$WORK"
     exec /usr/bin/env -i \
-      PATH="$rs_bin_dir:/usr/bin:/bin:/usr/sbin:/sbin" \
+      PATH=/usr/bin:/bin:/usr/sbin:/sbin \
       HOME="$tmp/home" \
       TMPDIR="$tmp" \
       TF_IN_AUTOMATION=1 \
@@ -632,6 +643,13 @@ cmd_validate() {
 # TFLint configuration is never read, and --init never runs.
 tflint_root() {
   if ! enter_root "$1"; then header "$1" not_run outside_copy; return 0; fi
+  # OpenTofu prefers X.tofu over X.tf; TFLint reads X.tf, so the lint is moot.
+  for tf_f in "$WORK"/*.tofu; do
+    if [ -f "$tf_f" ] && [ -f "${tf_f%.tofu}.tf" ]; then header "$1" not_run tofu_override; return 0; fi
+  done
+  for tf_f in "$WORK"/*.tofu.json; do
+    if [ -f "$tf_f" ] && [ -f "${tf_f%.tofu.json}.tf.json" ]; then header "$1" not_run tofu_override; return 0; fi
+  done
   rc=0
   lout=$(run_scrubbed "$tflint_state" --format compact --config "$tmp/runner.tflint.hcl" 2>&1) || rc=$?
   case $rc in

@@ -27,7 +27,7 @@ CHECKS:
 | 5 | `nullable` is deliberate | yes | `nullable = false` on variables whose `null` would break the module; variables with `default = null` and no handling downstream are findings |
 | 6 | Every output has a `description` | yes | count `output` blocks versus `description =` lines |
 | 7 | Outputs expose useful, minimal values | yes | outputs that dump a whole resource object, or modules with no outputs at all, are findings; do not judge `sensitive` flags (security is not scored here) |
-| 8 | No unused variables | yes | for each declared variable, `grep -r "var\.<name>"` in the same directory; zero hits is an unused variable; report the count and the names |
+| 8 | No unused variables | yes | for each declared variable `<name>`, count matches in the current module directory's own configuration files only, never recursing into child module directories and never printing matched lines: `find <dir> -maxdepth 1 -type f \( -name '*.tf' -o -name '*.tf.json' -o -name '*.tofu' -o -name '*.tofu.json' \) -exec cat {} + | grep -c "var\.<name>\b"` (a count only; a variable whose own `variable` block is the only place it appears has no `var.` match). Zero is an unused variable; report the count and the names. Never use `grep -r`, `-n` or any output of matched lines, because value and state files must not be echoed |
 | 9 | Style-guide ordering and placement | yes | variables in `variables.tf`, outputs in `outputs.tf`; alphabetical order is a nicety, not a finding |
 
 NOTES:

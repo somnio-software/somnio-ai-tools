@@ -27,7 +27,7 @@ DEFINITIONS:
 - Known limitation: root discovery reads local module `source` lines line by
   line, so a single-line `module` block or several modules in one compact
   `.tf.json` document can make a called module look like a root. Check the root
-  list against the module calls you read and correct the inventory by hand.
+  list against the module calls you read and correct the inventory by hand. A misclassified child module may also occupy one of the 10 validate/tflint root slots; disclose this in the report.
 - Environment layout: directory per environment (`envs/dev`, `envs/prod`),
   Terraform workspaces, or `*.tfvars` per environment.
 

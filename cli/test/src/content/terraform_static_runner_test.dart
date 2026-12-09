@@ -6,9 +6,13 @@
 // credential reaches a tool, the audited repository is never the working
 // directory or written, and only version, fmt -check, init -backend=false,
 // validate and the tflint calls exist.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:somnio/src/content/content_loader.dart';
+import 'package:somnio/src/content/skill_registry.dart';
+import 'package:somnio/src/transformers/claude_transformer.dart';
 import 'package:test/test.dart';
 
 const _begin = '<!-- tf-static.sh:begin -->';
@@ -195,11 +199,12 @@ final class _Sandbox {
       .toList();
 
   /// Runs the doc's extraction command from the repository root.
-  ProcessResult extract(String command) => Process.runSync(
+  ProcessResult extract(String command, {String path = '/usr/bin:/bin'}) =>
+      Process.runSync(
         '/bin/sh',
         ['-c', command],
         workingDirectory: fixture,
-        environment: {'PATH': '/usr/bin:/bin', 'HOME': home},
+        environment: {'PATH': path, 'HOME': home},
         includeParentEnvironment: false,
       );
 
@@ -308,6 +313,42 @@ void main() {
       );
     }, skip: skipReason);
 
+    test(
+        'extracts with absolute-path tools only: an awk, mv, sh, mkdir or rm '
+        'planted on PATH or in the repository never runs', () {
+      final markers = Directory(p.join(sandbox.root, 'markers'))..createSync();
+      final evil = p.join(sandbox.root, 'evil-bin');
+      for (final dir in [evil, sandbox.fixture]) {
+        for (final name in ['awk', 'mv', 'sh', 'mkdir', 'rm']) {
+          File(p.join(dir, name))
+            ..createSync(recursive: true)
+            ..writeAsStringSync(
+              '#!/bin/sh\necho ran > "${markers.path}/$name"\nexit 99\n',
+            );
+          Process.runSync('chmod', ['+x', p.join(dir, name)]);
+        }
+      }
+
+      final result = sandbox.extract(
+        extractionCommand!,
+        path: '$evil:.:/usr/bin:/bin',
+      );
+
+      final lines = const LineSplitter().convert(text);
+      final body = lines.sublist(
+        lines.indexOf(_begin) + 1,
+        lines.indexOf(_end),
+      );
+      final expectedScript =
+          '${body.where((l) => !l.startsWith('```')).join('\n')}\n';
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(markers.listSync(), isEmpty);
+      expect(
+        File(p.join(sandbox.fixture, _scriptPath)).readAsStringSync(),
+        expectedScript,
+      );
+    }, skip: skipReason);
+
     for (final (link, parents, linksToFile) in [
       ('reports', <String>[], false),
       ('reports/.artifacts', ['reports'], false),
@@ -345,6 +386,22 @@ void main() {
         expect(victim.readAsStringSync(), 'keep');
       }, skip: skipReason);
     }
+  });
+
+  group('static-runner.md as installed', () {
+    test(
+        'keeps the Trust boundary section and its untrusted_repository '
+        'instruction in the file the Claude installer writes', () {
+      final output = ClaudeTransformer().transformBundle(
+        SkillRegistry.findById('terraform_health')!,
+        ContentLoader(_repoRoot()),
+      );
+
+      final installed = output.ruleFiles['static-runner.md'];
+
+      expect(installed, contains('## Trust boundary'));
+      expect(installed, contains('untrusted_repository'));
+    });
   });
 
   group('tf-static.sh', () {
@@ -869,6 +926,89 @@ void main() {
       }
     });
 
+    group('tofu override', () {
+      void singleRoot(Map<String, String> files) {
+        for (final path in ['main.tf', 'modules', 'envs']) {
+          sandbox.remove(path);
+        }
+        files.forEach(sandbox.write);
+        sandbox.installStub(sandbox.bin, 'tofu');
+      }
+
+      List<_Call> lintCalls() =>
+          sandbox.calls().where((c) => c.args.first == '--format').toList();
+
+      for (final (name, files) in [
+        (
+          'main.tf next to main.tofu',
+          {
+            'main.tf': 'provider "aws" {}\n',
+            'main.tofu': 'provider "aws" {}\n'
+          },
+        ),
+        (
+          'x.tf.json next to x.tofu.json',
+          {
+            'x.tf.json': '{"provider":{}}\n',
+            'x.tofu.json': '{"provider":{}}\n'
+          },
+        ),
+      ]) {
+        test('tflint does not run on a root with $name', () {
+          singleRoot(files);
+
+          final result = runScript(['tflint']);
+
+          expect(
+            _lines(result),
+            contains('== root: . status: not_run reason: tofu_override'),
+          );
+          expect(lintCalls(), isEmpty);
+        }, skip: skipReason);
+      }
+
+      for (final (name, files) in [
+        (
+          'a .tofu file with no .tf sibling',
+          {'main.tofu': 'provider "aws" {}\n'}
+        ),
+        (
+          'a .tf and a .tofu file with different names',
+          {'a.tf': 'provider "aws" {}\n', 'b.tofu': 'provider "aws" {}\n'},
+        ),
+      ]) {
+        test('tflint still lints a root with $name', () {
+          singleRoot(files);
+
+          final result = runScript(['tflint']);
+
+          expect(
+            _lines(result),
+            contains('== root: . status: clean reason: none'),
+          );
+          expect(lintCalls(), hasLength(1));
+        }, skip: skipReason);
+      }
+
+      test('validate still runs for a root whose tflint is skipped', () {
+        singleRoot({
+          'main.tf': 'provider "aws" {}\n',
+          'main.tofu': 'provider "aws" {}\n',
+        });
+
+        final result = runScript(['validate']);
+
+        expect(
+          _lines(result),
+          contains('== root: . status: ok reason: none'),
+        );
+        expect(
+          sandbox.calls().where((c) => c.args.first == 'validate'),
+          hasLength(1),
+        );
+      }, skip: skipReason);
+    });
+
     group('the throwaway copy', () {
       test('keeps a nested modules/reports module and drops top-level reports',
           () {
@@ -1049,8 +1189,8 @@ void main() {
       }
 
       test(
-          'starts each tool with its own canonical directory plus the system '
-          'directories and no other directory of the caller\'s PATH', () {
+          'starts terraform and tflint with exactly the system directories as '
+          'PATH, whatever the caller\'s PATH holds', () {
         final lintDir = p.join(sandbox.root, 'lint-bin');
         sandbox.installStub(lintDir, 'tflint');
         final linkedBin = p.join(sandbox.root, 'linked-bin');
@@ -1073,8 +1213,8 @@ void main() {
           for (final call in sandbox.calls()) call.binary: call.path,
         };
         expect(byBinary, {
-          'terraform': '${sandbox.bin}:/usr/bin:/bin:/usr/sbin:/sbin',
-          'tflint': '$lintDir:/usr/bin:/bin:/usr/sbin:/sbin',
+          'terraform': '/usr/bin:/bin:/usr/sbin:/sbin',
+          'tflint': '/usr/bin:/bin:/usr/sbin:/sbin',
         });
       }, skip: skipReason);
     });
