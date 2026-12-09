@@ -109,7 +109,8 @@ class ProjectValidator {
 
   String? _validateTerraform(String cwd) {
     if (_hasTerraformFile(Directory(cwd), 0)) return null;
-    return 'No Terraform files (*.tf) found within '
+    return 'No Terraform files (*.tf, *.tf.json, *.tofu, *.tofu.json) found '
+        'within '
         '$_terraformMaxDepth levels of the current directory.\n'
         'Please run this command from a Terraform repository root.';
   }
