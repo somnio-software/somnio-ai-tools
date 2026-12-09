@@ -14,7 +14,7 @@ STANDARDS SOURCE (embedded, do not fetch the web):
   https://developer.hashicorp.com/terraform/language/style
 - Rules not stated in those pages are marked "Somnio recommendation".
 
-STATIC ONLY: read Markdown, `*.tf` and tooling configuration. Do not run
+STATIC ONLY: read Markdown, `*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json` and tooling configuration. Do not run
 terraform-docs or any command.
 
 ANALYSIS TARGETS:
@@ -54,7 +54,7 @@ ANALYSIS TARGETS:
     with no explanation.
 
 OUTPUT FORMAT:
-*   **Overview**: Modules and documents analyzed, quality score (1-10).
+*   **Overview**: Modules and documents analyzed, quality score (0-100).
 *   **Violations**: List specific file paths and lines violating the above rules.
     *   Format: `[File](path) : [Line] - [Issue Description]`
     *   Mark each violation as `style guide` or `Somnio recommendation`.

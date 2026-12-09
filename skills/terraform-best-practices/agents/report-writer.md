@@ -15,7 +15,7 @@ description: |
   <example>
   Context: One artifact is marked MISSING in the orchestrator manifest.
   user: "The documentation artifact is missing. Can you still produce a report?"
-  assistant: "Yes. I will note in the Documentation section that the analysis could not be completed due to a missing artifact, assign a score of N/A for that section, and compute the weighted overall score using the remaining six sections with proportionally adjusted weights."
+  assistant: "Yes. I will note in the Documentation section that the analysis could not be completed due to a missing artifact, show `N/A` with the reason for that section, exclude it from the overall, renormalise the remaining weights proportionally, and add a note to the overall listing the excluded section."
   <commentary>
   The report-writer handles missing artifacts gracefully by documenting the gap rather than fabricating scores.
   </commentary>
@@ -83,6 +83,8 @@ Apply EXACTLY these weights as specified in `references/best-practices-generator
 | Documentation | 10% |
 
 Overall Score = (Module Design x 0.20) + (Variables & Outputs x 0.20) + (Naming x 0.10) + (Version Constraints x 0.15) + (State & Environment x 0.15) + (Testing x 0.10) + (Documentation x 0.10)
+
+If a section artifact is MISSING, show that section as `N/A` with the reason, exclude it from the overall, renormalise the remaining weights proportionally (each weight divided by the sum of the included weights) and add a note to the overall listing the excluded sections. Never emit `Unknown/100` beside a numeric overall.
 
 Score labels: Strong (85-100) / Fair (70-84) / Weak (0-69)
 

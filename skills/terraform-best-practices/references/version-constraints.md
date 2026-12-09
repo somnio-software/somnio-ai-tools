@@ -12,7 +12,7 @@ STANDARDS SOURCE (embedded, do not fetch the web):
   https://developer.hashicorp.com/terraform/language/style
 - Rules not stated in that page are marked "Somnio recommendation".
 
-STATIC ONLY: read `*.tf`, `.terraform.lock.hcl` and `.gitignore`. Never run
+STATIC ONLY: read `*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json`, `.terraform.lock.hcl` and `.gitignore`. Never run
 `terraform init` or `providers lock`. OpenTofu code is judged by the same rules.
 
 ANALYSIS TARGETS:
@@ -57,7 +57,7 @@ ANALYSIS TARGETS:
 
 OUTPUT FORMAT:
 *   **Overview**: Configurations, providers and module calls analyzed, quality
-    score (1-10).
+    score (0-100).
 *   **Violations**: List specific file paths and lines violating the above rules.
     *   Format: `[File](path) : [Line] - [Issue Description]`
     *   Mark each violation as `style guide` or `Somnio recommendation`.

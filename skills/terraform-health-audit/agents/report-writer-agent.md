@@ -33,9 +33,9 @@ description: |
   <example>
   Context: One artifact (step_10_code_quality.md) is marked UNAVAILABLE in the manifest.
   user: "Generate the Terraform health audit report."
-  assistant: "step_10_code_quality.md is marked UNAVAILABLE. I will include Code Quality section in the report with Score: Unknown/100 and a Key Finding noting that the analysis could not be completed. All other sections are computed from their available artifacts."
+  assistant: "step_10_code_quality.md is marked UNAVAILABLE. I will show the Code Quality section as N/A with the reason, exclude it from the overall, renormalise the remaining weights proportionally and note the excluded section beside the overall. All other sections are computed from their available artifacts."
   <commentary>
-  Missing artifacts produce an 'Unknown' score for that section only; they do not prevent the report from being written.
+  Missing artifacts produce an N/A section only; they do not prevent the report from being written, and the overall is computed from the remaining sections.
   </commentary>
   </example>
 model: frontier
@@ -158,9 +158,9 @@ The metadata block must be a Markdown table, exactly:
 
 ## Hard Constraints
 
-- NEVER re-read raw source files (*.tf, *.tofu, *.tfvars, *.hcl, workflow files, etc.). Operate only on artifacts.
+- NEVER re-read raw source files (*.tf, *.tf.json, *.tofu, *.tofu.json, *.tfvars, *.hcl, workflow files, etc.). Operate only on artifacts.
 - NEVER invent scores, coverage numbers, file paths, or findings. Every data point must come from an artifact.
-- NEVER omit a section. If an artifact is UNAVAILABLE, include the section with Score: Unknown/100 and a note explaining why.
+- NEVER omit a section. If an artifact is UNAVAILABLE, include the section with `Score: N/A` and the reason. An N/A section is excluded from the overall, the remaining weights are renormalised proportionally (each weight divided by the sum of the included weights), and the overall carries a note listing the excluded sections. Never write `Unknown/100` beside a numeric overall.
 - NEVER change section weights or the overall score formula. The formula in references/report-generator.md is the single source of truth — read the weight numbers from there each time (Step 4 and the Scoring Methodology appendix in Step 6), never from memory or from a copy pasted elsewhere.
 - NEVER recommend CODEOWNERS or SECURITY.md files, never score or recommend on security (it belongs to `security-audit`, `somnio run sa`), and never recommend a feature the pinned `required_version` lacks (per report-format-enforcer.md exclusions).
 - Checks that could not run are dropped from their section and the rest re-weighted; a section where a tool-backed check was dropped entirely (ran for no root) is capped at 84 (a check that ran for some roots is scored on them, uncovered roots listed in Key Findings, no cap), and its Key Findings carry `Score basis: N/M checks` (Key Findings only, never in the Scoring Methodology appendix). Follow `references/report-generator.md`.

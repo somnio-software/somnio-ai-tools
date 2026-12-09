@@ -31,7 +31,7 @@ STEP 0b COMPLETED: [log result]
 Read `terraform-health-audit/references/version-validator.md` and follow ALL instructions in the prompt field
 STEP 0c COMPLETED: [log result]
 
-CRITICAL: If the repository has no `.tf` or `.tofu` file, STOP and report "not applicable".
+CRITICAL: If the repository has no `*.tf`, `*.tf.json`, `*.tofu` or `*.tofu.json` file, STOP and report "not applicable".
 
 ## Wave 1: Structure Analysis (Parallelizable) # model: cheap
 

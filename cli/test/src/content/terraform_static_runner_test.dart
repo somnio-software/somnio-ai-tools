@@ -45,6 +45,9 @@ printf 'argv=%s|pwd=%s|home=%s|aws_md=%s|gce_md=%s|leaks=%s|env=%s|bin=%s|plugin
   "$localdirs" "$srcfiles" >> '@LOG@'
 case $1 in
   version) @VERSION@ ;;
+  fmt)
+    case "$*" in *-diff*) echo '--- old/a.tf' ;; esac
+    @FMT@ ;;
   validate) echo '{"valid":true,"error_count":0,"warning_count":0,"diagnostics":[]}' ;;
   --format) exit @LINT_EXIT@ ;;
 esac
@@ -153,12 +156,14 @@ final class _Sandbox {
   }
 
   /// Installs a logging stub. [versionFails] makes its `version` call exit 1;
-  /// [lintExit] is the exit code of a tflint lint call.
+  /// [lintExit] is the exit code of a tflint lint call; [fmtUnformatted] makes
+  /// `fmt` list two unformatted files and exit 3, and print a diff if asked.
   String installStub(
     String dir,
     String name, {
     bool versionFails = false,
     int lintExit = 0,
+    bool fmtUnformatted = false,
   }) {
     final stub = File(p.join(dir, name))
       ..createSync(recursive: true)
@@ -169,7 +174,14 @@ final class _Sandbox {
               '@VERSION@',
               versionFails ? 'exit 1' : "echo 'Terraform v1.9.0'",
             )
-            .replaceAll('@LINT_EXIT@', '$lintExit'),
+            .replaceAll('@LINT_EXIT@', '$lintExit')
+            .replaceAll(
+              '@FMT@',
+              switch (fmtUnformatted) {
+                true => r"printf './a.tf\n./envs/dev/b.tf\n'; exit 3",
+                false => 'exit 0',
+              },
+            ),
       );
     Process.runSync('chmod', ['+x', stub.path]);
     return stub.path;
@@ -435,6 +447,20 @@ void main() {
         expect(result.stdout, contains('fmt_status=clean'));
       }, skip: skipReason);
 
+      test('fmt lists relative file names and never prints a diff', () {
+        sandbox.installStub(sandbox.bin, 'terraform', fmtUnformatted: true);
+
+        final result = runScript(['fmt']);
+
+        final fmt = sandbox.calls().singleWhere((c) => c.args.first == 'fmt');
+        expect(fmt.args, contains('-list=true'));
+        expect(fmt.args, isNot(contains('-diff')));
+        expect(
+          result.stdout,
+          'symlinks_removed=0\na.tf\nenvs/dev/b.tf\nfmt_status=unformatted\n',
+        );
+      }, skip: skipReason);
+
       for (final (subcommand, expectedFirstArgs) in [
         ('tools', {'version', '--version'}),
         ('fmt', {'version', 'fmt'}),
@@ -520,6 +546,25 @@ void main() {
       }, skip: skipReason);
     });
 
+    group('roots, module detection', () {
+      test(
+          'a module with a provider block that another directory calls is '
+          'not a root, a called module with a backend block still is', () {
+        sandbox
+          ..write(
+            'app/main.tf',
+            'module "x" {\n  source = "../mods/x"\n}\n'
+                'module "y" {\n  source = "../mods/y"\n}\n',
+          )
+          ..write('mods/x/main.tf', 'provider "aws" {}\n')
+          ..write('mods/y/main.tf', 'terraform {\n  backend "s3" {}\n}\n');
+
+        final result = runScript(['roots']);
+
+        expect(result.stdout, 'envs/dev\nmods/y\n.\napp\n');
+      }, skip: skipReason);
+    });
+
     group('tools', () {
       for (final (manager, relativeDir) in [
         ('asdf', '.asdf/shims'),
@@ -557,6 +602,40 @@ void main() {
         final result = runScript(
           ['tools'],
           pathDirs: [linkDir.path, '/usr/bin', '/bin'],
+        );
+
+        expect(result.stdout, contains('terraform=NOT_RUN:asdf\n'));
+        expect(File(sandbox.log).readAsStringSync(), isEmpty);
+      }, skip: skipReason);
+
+      test('treats a binary inside the audited repository as not installed',
+          () {
+        final inRepo = p.join(sandbox.fixture, 'vendored-bin');
+        sandbox.installStub(inRepo, 'terraform');
+
+        final result = runScript(
+          ['tools'],
+          pathDirs: [inRepo, '/usr/bin', '/bin'],
+        );
+
+        expect(_lines(result), contains('terraform=NOT_INSTALLED'));
+        expect(result.stderr, contains('is inside the audited repository'));
+        expect(File(sandbox.log).readAsStringSync(), isEmpty);
+      }, skip: skipReason);
+
+      test('follows a symlinked parent directory into an asdf shim dir', () {
+        sandbox.installStub(
+          p.join(sandbox.root, 'shim-home', '.asdf', 'shims'),
+          'terraform',
+        );
+        final linkedDir = p.join(sandbox.root, 'linked-shims');
+        Link(linkedDir).createSync(
+          p.join(sandbox.root, 'shim-home', '.asdf', 'shims'),
+        );
+
+        final result = runScript(
+          ['tools'],
+          pathDirs: [linkedDir, '/usr/bin', '/bin'],
         );
 
         expect(result.stdout, contains('terraform=NOT_RUN:asdf\n'));
@@ -689,45 +768,52 @@ void main() {
         expect(top.args, contains('--config'));
       }, skip: skipReason);
 
-      for (final (name, config, initExpected) in [
-        ('a terraform-linters source', goodPlugin, true),
+      for (final (name, config, initExpected, noteExpected) in [
+        ('a terraform-linters source', goodPlugin, true, false),
         (
           'a terraform-linters source with a trailing comment',
           'plugin "aws" {\n'
               '  source = "github.com/terraform-linters/tflint-ruleset-aws" # pin\n}\n',
           true,
+          false,
         ),
         (
           'a source outside terraform-linters',
           'plugin "x" {\n  source = "github.com/evil/x"\n}\n',
           false,
+          true,
         ),
         (
           'a lookalike terraform-linters host path',
           'plugin "x" {\n'
               '  source = "github.com/terraform-linters.example.com/x"\n}\n',
           false,
+          true,
         ),
         (
           'a commented-out evil source beside a good one (fails closed)',
           'plugin "aws" {\n  # source = "github.com/evil/x"\n'
               '  source = "github.com/terraform-linters/tflint-ruleset-aws"\n}\n',
           false,
+          true,
         ),
         (
           'one good and one evil plugin block',
           '${goodPlugin}plugin "x" {\n  source = "github.com/evil/x"\n}\n',
           false,
+          true,
         ),
         (
           'a configuration without a plugin block',
           'rule "terraform_unused_declarations" {\n  enabled = true\n}\n',
           false,
+          false,
         ),
       ]) {
         test(
-            'tflint --init ${initExpected ? 'runs' : 'is skipped with a note '
-                'and the lint still runs'} for $name', () {
+            'tflint --init ${initExpected ? 'runs' : 'is skipped'}, the note '
+            'is ${noteExpected ? 'printed' : 'not printed'} and the lint '
+            'still runs for $name', () {
           sandbox.write('.tflint.hcl', config);
 
           final result = runScript(['tflint']);
@@ -739,7 +825,7 @@ void main() {
           );
           expect(
             (result.stdout as String).contains('note: tflint --init skipped'),
-            !initExpected,
+            noteExpected,
           );
           expect(calls.where((c) => c.args.first == '--format'), hasLength(2));
         }, skip: skipReason);
@@ -766,10 +852,80 @@ void main() {
         expect(lints.map((c) => c.pwd), [endsWith('/src')]);
       }, skip: skipReason);
 
+      test('a one-line config { plugin_dir } makes every root not_run', () {
+        sandbox.write('.tflint.hcl', 'config { plugin_dir = "x" }\n');
+
+        final result = runScript(['tflint']);
+
+        expect(
+          _lines(result),
+          containsAll([
+            '== root: envs/dev status: not_run reason: plugin_dir_set',
+            '== root: . status: not_run reason: plugin_dir_set',
+          ]),
+        );
+        expect(
+          sandbox.calls().where((c) => c.args.first == '--format'),
+          isEmpty,
+        );
+      }, skip: skipReason);
+
+      test(
+          'never loads a repository .tflint.json, lints with the runner config',
+          () {
+        sandbox.write('.tflint.json', '{"config":{"force":true}}\n');
+
+        runScript(['tflint']);
+
+        final lints =
+            sandbox.calls().where((c) => c.args.first == '--format').toList();
+        final top = lints.singleWhere((c) => c.pwd.endsWith('/src'));
+        final runnerConfig = p.join(p.dirname(top.pwd), 'runner.tflint.hcl');
+        expect(lints, hasLength(2));
+        for (final lint in lints) {
+          expect(
+            lint.args,
+            containsAllInOrder(['--config', runnerConfig]),
+          );
+        }
+        expect(runnerConfig, isNot(startsWith(sandbox.fixture)));
+      }, skip: skipReason);
+
+      test(
+          'an unapproved plugin source lints with the runner config and '
+          'prints the note naming the root', () {
+        sandbox.write(
+          'envs/dev/.tflint.hcl',
+          'plugin "x" {\n  source = "github.com/evil/x"\n}\n',
+        );
+
+        final result = runScript(['tflint']);
+
+        final calls = sandbox.calls();
+        final dev = calls
+            .where((c) => c.args.first == '--format')
+            .singleWhere((c) => c.pwd.endsWith('/src/envs/dev'));
+        final runnerConfig = p.join(
+          p.dirname(p.dirname(p.dirname(dev.pwd))),
+          'runner.tflint.hcl',
+        );
+        expect(dev.args, containsAllInOrder(['--config', runnerConfig]));
+        expect(calls.where((c) => c.args.first == '--init'), isEmpty);
+        expect(
+          _lines(result),
+          contains(
+            'note: tflint --init skipped for envs/dev: plugin sources are '
+            'not all github.com/terraform-linters/; the repository '
+            'configuration is not used',
+          ),
+        );
+      }, skip: skipReason);
+
       for (final (exitCode, status) in [
         (0, 'clean reason: none'),
-        (3, 'issues reason: findings'),
+        (2, 'issues reason: findings'),
         (1, 'failed reason: exit_1'),
+        (3, 'failed reason: exit_3'),
       ]) {
         test('a tflint exit of $exitCode is reported as status $status', () {
           sandbox.installStub(sandbox.bin, 'tflint', lintExit: exitCode);
@@ -804,6 +960,76 @@ void main() {
             .copiedFiles;
         expect(files, contains('./modules/reports/main.tf'));
         expect(files.where((f) => f.startsWith('./reports/')), isEmpty);
+      }, skip: skipReason);
+
+      test(
+          'leaves out value, key, credential, state and tflint JSON files '
+          'and symlinks but keeps a .tfvars.example', () {
+        for (final name in [
+          'terraform.tfvars',
+          'prod.tfvars.json',
+          '.env',
+          '.env.local',
+          'server.pem',
+          'id.key',
+          'other.tfstate',
+          'envs/dev/.tflint.json',
+          'a.tfvars.example',
+        ]) {
+          sandbox.write(name, 'secret\n');
+        }
+        Link(p.join(sandbox.fixture, 'alias.tf')).createSync('main.tf');
+        Link(p.join(sandbox.fixture, 'linkdir')).createSync('modules');
+
+        runScript(['validate']);
+
+        final files = sandbox
+            .calls()
+            .firstWhere((c) => c.args.first == 'init')
+            .copiedFiles;
+        expect(files, {
+          './main.tf',
+          './modules/m/main.tf',
+          './envs/dev/main.tf',
+          './a.tfvars.example',
+        });
+      }, skip: skipReason);
+
+      for (final subcommand in ['fmt', 'validate', 'tflint']) {
+        test('$subcommand reports symlinks_removed=2 on stdout', () {
+          Link(p.join(sandbox.fixture, 'alias.tf')).createSync('main.tf');
+          Link(p.join(sandbox.fixture, 'linkdir')).createSync('modules');
+
+          final result = runScript([subcommand]);
+
+          expect(_lines(result), contains('symlinks_removed=2'));
+        }, skip: skipReason);
+      }
+
+      test('roots reports symlinks_removed=2 on stderr, keeping stdout clean',
+          () {
+        Link(p.join(sandbox.fixture, 'alias.tf')).createSync('main.tf');
+        Link(p.join(sandbox.fixture, 'linkdir')).createSync('modules');
+
+        final result = runScript(['roots']);
+
+        expect(result.stdout, 'envs/dev\n.\n');
+        expect(result.stderr, 'symlinks_removed=2\n');
+      }, skip: skipReason);
+
+      test('a path containing a newline is refused and left out of the copy',
+          () {
+        sandbox.write('bad\nname.tf', 'resource "null_resource" "n" {}\n');
+
+        final result = runScript(['validate']);
+
+        expect(
+          _lines(result),
+          contains(
+            'REFUSED: 1 path(s) containing a newline were left out of the '
+            'copy',
+          ),
+        );
       }, skip: skipReason);
 
       for (final subcommand in ['fmt', 'validate', 'tflint']) {

@@ -17,9 +17,11 @@ through one fixed runner script. The runner's `init` downloads public
 providers and modules, and `tflint --init` downloads terraform-linters
 plugins. It never plans, applies,
 destroys, imports or touches state, and it never needs cloud credentials.
-The canon is the HashiCorp style guide
+Tool steps download providers and plugins and run them locally in a temporary
+HOME with no cloud credentials, so run this audit on trusted repositories only
+(`references/static-runner.md`). The canon is the HashiCorp style guide
 (https://developer.hashicorp.com/terraform/language/style). OpenTofu repos
-(`tofu`, `.tofu` files) are audited the same way. Terragrunt is out of
+(`tofu`; `*.tofu` and `*.tofu.json` files, which override a same-named `.tf` file) are audited the same way. Terragrunt is out of
 scope: a Terragrunt-only repo has no `.tf` roots to audit and is reported as
 not applicable.
 

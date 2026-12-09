@@ -118,7 +118,7 @@ SECTION 2 — STACK-SPECIFIC VALUES
 | Value | This skill's value |
 |---|---|
 | Expected gate command (the project's lint/analyze/test one-liner) | `terraform fmt -check -recursive && terraform init -backend=false && terraform validate` (or `tflint`) |
-| Expected rule `paths:` glob (the stack's source tree) | `**/*.tf` |
+| Expected rule `paths:` glob (the stack's source tree) | `**/*.tf`, `**/*.tf.json`, `**/*.tofu`, `**/*.tofu.json` (any one of these covers the stack) |
 
 HOW THESE TWO VALUES ARE USED ELSEWHERE IN THIS FILE:
 - "the expected gate command (Section 2)" — dimensions 4 and 5. It is

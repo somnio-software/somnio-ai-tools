@@ -33,7 +33,7 @@ CHECKS (each is a row in the check table of the artifact):
 | 1 | Roots and child modules identified | yes | `roots` output, `find . -type d -name modules`, `module` block `source` values |
 | 2 | Environment separation is explicit | yes | directory per env, workspaces (`terraform.workspace`), or tfvars per env; flag env differences hidden in copy-pasted code |
 | 3 | Standard files per root and module | yes | `main.tf`, `variables.tf`, `outputs.tf`, and a `terraform.tf` or `versions.tf` holding `required_providers`/`required_version`; `backend.tf` and `providers.tf` in roots |
-| 4 | `provider` blocks only in roots | yes | `grep -rl '^provider "' ` outside roots; a provider block in a child module blocks `count`/`for_each` on the module |
+| 4 | `provider` blocks only in roots | yes | a root is a directory not called as a local module by another directory; `grep -rl '^provider "' ` in a directory that another directory calls through a local `module` `source` is the finding (it blocks `count`/`for_each` on the module); a provider block alone never makes a directory a root |
 | 5 | Module nesting depth | yes | `module` blocks calling modules that call modules; more than 2 levels deep is a finding |
 | 6 | Root size | yes | resources per root (`grep -c '^resource "'`); a root with more than about 100 resources is a finding (state blast radius) |
 | 7 | Hardcoded environment values | yes | account or project IDs, regions, CIDRs, AMI IDs written as literals in `.tf` instead of variables or data sources (`grep -nE '"[0-9]{12}"|"[a-z]{2}-[a-z]+-[0-9]"|"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+"'`); report counts and the top files |

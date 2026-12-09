@@ -86,7 +86,7 @@ Verify the Overall Score calculation:
 - Ensure the Overall Score is an integer value (0-100)
 - Verify the label assignment: 85-100=Strong, 70-84=Fair, 0-69=Weak
 
-Address any "Unknown" items by referencing missing files/artifacts.
+A section whose artifact is missing or UNAVAILABLE is shown as `N/A` with the reason, never `Unknown/100`. It is excluded from the overall: renormalise the remaining weights proportionally (overall = round( Σ(score × weight) / Σ(included weights) )) and add a note beside the overall listing the excluded sections. Reference the missing files/artifacts in that note.
 
 SECTION FORMAT REQUIREMENTS:
 Each section MUST follow this exact format:
