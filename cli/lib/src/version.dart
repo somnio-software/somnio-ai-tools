@@ -1,3 +1,3 @@
 // coverage:ignore-file
 /// Single source of truth for the CLI version.
-const packageVersion = '3.4.20';
+const packageVersion = '3.5.0';
