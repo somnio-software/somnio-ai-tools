@@ -28,9 +28,9 @@ CHECKS:
 
 | # | Check | Tool-free | How to verify |
 |---|-------|-----------|---------------|
-| 1 | `fmt` is clean | no | runner `fmt_status`; `not_run` means the check is dropped |
-| 2 | `validate` reports no errors or warnings | no | runner `validate` statuses; `init_failed`/`not_run` roots are dropped |
-| 3 | `tflint` reports no issues | no | runner `tflint` statuses; `failed`/`not_run` roots are dropped |
+| 1 | `fmt` is clean | no | runner `fmt_status`; `not_run` means the check did not run |
+| 2 | `validate` reports no errors or warnings | no | read the validate JSON diagnostics and `warning_count`, not the runner status alone (the runner reports `ok` for exit 0 even with warnings); `init_failed`/`not_run` roots are not scored |
+| 3 | `tflint` reports no issues | no | runner `tflint` statuses; `failed`/`not_run` roots are not scored |
 | 4 | `.tflint.hcl` present with rulesets | yes | the file exists and enables the `terraform` ruleset and the provider ruleset in use |
 | 5 | Pre-commit or equivalent enforces fmt/validate/lint | yes | `.pre-commit-config.yaml` with `terraform_fmt`, `terraform_validate`, `terraform_tflint` hooks (for example from `antonbabenko/pre-commit-terraform`), or a Makefile/lefthook equivalent |
 | 6 | HashiCorp naming conventions | yes | resource, variable and output names are snake_case; a resource name that repeats its type (`aws_s3_bucket.s3_bucket`) is a finding (the address already carries the type); a resource named `this` or `main` for a single instance is fine |
@@ -38,10 +38,7 @@ CHECKS:
 | 8 | Style-guide formatting details | yes | two-space indentation and aligned `=` come from `fmt`; do not recheck by hand |
 
 TOOL-BACKED CHECKS AND SCORING:
-Checks 1-3 need a tool. If a tool is missing or a root's status is
-`not_run`, `init_failed` or `failed`, that check is dropped for that root,
-the remaining checks are re-weighted, and the section caps at 84 (see
-`report-generator.md`). Never treat a missing tool as a pass or a fail.
+Checks 1-3 need a tool. A tool-backed check is dropped only when it ran for no root. When it ran for some roots but not others (10-root limit, private module, init failure), score it on the roots it ran for and list the uncovered roots in Key Findings; no cap. The 84 cap applies only to a section where a tool-backed check was dropped entirely. Never treat a missing tool as a pass or a fail (see `report-generator.md`).
 
 OUTPUT FORMAT:
 - `fmt_status` and the unformatted files

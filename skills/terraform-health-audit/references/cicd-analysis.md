@@ -35,12 +35,12 @@ CHECKS:
 | 7 | Saved plan reused by apply | yes | `plan -out=<file>` then `apply <file>` (artifact or cache); an apply that re-plans with `-auto-approve` loses what was reviewed |
 | 8 | Engine version pinned in CI | yes | `terraform_version`/`tofu_version` input on the setup action, or an image tag; `latest` or an unset version is a finding |
 | 9 | Per-root or per-environment coverage | yes | a matrix, path filters or one job per root so each root is planned; roots no job references are findings |
-| 10 | Workflow hygiene | yes | `needs:` ordering, `concurrency` per root so two applies cannot race, secrets from the CI secret store, pinned action versions |
+| 10 | Workflow hygiene | yes | `needs:` ordering, `concurrency` per root so two applies cannot race |
 
 NOTES:
 - CI/CD here is scored: plan and apply pipelines are part of this section.
   Do not apply any "no deployment workflows" exclusion.
-- Credential handling and OIDC are security topics for `security-audit`;
+- Encryption, secrets, credential handling, OIDC and pinned action versions are security topics for `security-audit`;
   note the mechanism for context but never score it.
 - Atlantis and HCP Terraform replace the YAML steps: a check passes when the
   same behavior is declared in `atlantis.yaml` or the workspace settings found

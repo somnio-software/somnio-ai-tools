@@ -35,16 +35,24 @@ const _secrets = <String, String>{
 // invocations the runner may make.
 const _stub = r'''#!/bin/sh
 leaks=$(find . \( -name .git -o -name .terraform -o -name '*.tfstate*' \) | grep -c .)
-printf 'argv=%s|pwd=%s|home=%s|aws_md=%s|gce_md=%s|leaks=%s|env=%s\n' \
+localdirs=$(find "$TMPDIR/src" \( -name .tflint.d -o -name terraform.d \) 2>/dev/null | wc -l | tr -d ' ')
+srcfiles=$(cd "$TMPDIR/src" 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ,)
+printf 'argv=%s|pwd=%s|home=%s|aws_md=%s|gce_md=%s|leaks=%s|env=%s|bin=%s|plugins=%s|mise=%s|localdirs=%s|srcfiles=%s\n' \
   "$*" "$(pwd -P)" "$HOME" "${AWS_EC2_METADATA_DISABLED-}" \
   "${GCE_METADATA_HOST-}" "$leaks" \
-  "$(env | cut -d= -f1 | sort | tr '\n' ,)" >> '@LOG@'
+  "$(env | cut -d= -f1 | sort | tr '\n' ,)" \
+  "$(basename "$0")" "${TFLINT_PLUGIN_DIR-}" "${MISE_AUTO_INSTALL-}" \
+  "$localdirs" "$srcfiles" >> '@LOG@'
 case $1 in
-  version) echo 'Terraform v1.9.0' ;;
+  version) @VERSION@ ;;
   validate) echo '{"valid":true,"error_count":0,"warning_count":0,"diagnostics":[]}' ;;
+  --format) exit @LINT_EXIT@ ;;
 esac
 exit 0
 ''';
+
+List<String> _lines(ProcessResult result) =>
+    (result.stdout as String).split('\n');
 
 String _repoRoot() {
   var dir = Directory.current;
@@ -75,6 +83,12 @@ final class _Call {
   String get awsMetadata => _fields['aws_md']!;
   String get gceMetadata => _fields['gce_md']!;
   String get leaks => _fields['leaks']!;
+  String get binary => _fields['bin']!;
+  String get pluginDir => _fields['plugins']!;
+  String get miseAutoInstall => _fields['mise']!;
+  String get localDirs => _fields['localdirs']!;
+  Set<String> get copiedFiles =>
+      _fields['srcfiles']!.split(',').where((n) => n.isNotEmpty).toSet();
   Set<String> get envNames =>
       _fields['env']!.split(',').where((n) => n.isNotEmpty).toSet();
 }
@@ -126,10 +140,37 @@ final class _Sandbox {
     ..createSync(recursive: true)
     ..writeAsStringSync(text);
 
-  String installStub(String dir, String name) {
+  void remove(String relative) {
+    final path = p.join(fixture, relative);
+    switch (FileSystemEntity.typeSync(path)) {
+      case FileSystemEntityType.directory:
+        Directory(path).deleteSync(recursive: true);
+      case FileSystemEntityType.file:
+        File(path).deleteSync();
+      default:
+        break;
+    }
+  }
+
+  /// Installs a logging stub. [versionFails] makes its `version` call exit 1;
+  /// [lintExit] is the exit code of a tflint lint call.
+  String installStub(
+    String dir,
+    String name, {
+    bool versionFails = false,
+    int lintExit = 0,
+  }) {
     final stub = File(p.join(dir, name))
       ..createSync(recursive: true)
-      ..writeAsStringSync(_stub.replaceAll('@LOG@', log));
+      ..writeAsStringSync(
+        _stub
+            .replaceAll('@LOG@', log)
+            .replaceAll(
+              '@VERSION@',
+              versionFails ? 'exit 1' : "echo 'Terraform v1.9.0'",
+            )
+            .replaceAll('@LINT_EXIT@', '$lintExit'),
+      );
     Process.runSync('chmod', ['+x', stub.path]);
     return stub.path;
   }
@@ -396,8 +437,8 @@ void main() {
 
       for (final (subcommand, expectedFirstArgs) in [
         ('tools', {'version', '--version'}),
-        ('fmt', {'fmt'}),
-        ('validate', {'init', 'validate'}),
+        ('fmt', {'version', 'fmt'}),
+        ('validate', {'version', 'init', 'validate'}),
         ('tflint', {'--format'}),
       ]) {
         test(
@@ -545,6 +586,294 @@ void main() {
                     '/usr/bin or /bin',
                 false => null,
               });
+    });
+
+    group('engine selection', () {
+      test(
+          'falls back to tofu and says why when terraform cannot print its '
+          'version', () {
+        sandbox
+          ..installStub(sandbox.bin, 'terraform', versionFails: true)
+          ..installStub(sandbox.bin, 'tofu');
+
+        final result = runScript(['tools']);
+
+        expect(
+          _lines(result),
+          containsAll([
+            'terraform_version=unknown',
+            'tofu_version=1.9.0',
+            'engine=tofu',
+            'engine_note=terraform_version_failed',
+          ]),
+        );
+      }, skip: skipReason);
+
+      test('validate runs init and validate on the fallback engine only', () {
+        sandbox
+          ..installStub(sandbox.bin, 'terraform', versionFails: true)
+          ..installStub(sandbox.bin, 'tofu');
+
+        final result = runScript(['validate']);
+
+        final calls = sandbox.calls();
+        expect(_lines(result), contains('engine=tofu'));
+        expect(
+          calls.where((c) => c.binary == 'terraform').map((c) => c.args.first),
+          everyElement('version'),
+        );
+        expect(
+          calls.where((c) => c.binary == 'tofu').map((c) => c.args.first),
+          containsAll(['init', 'validate']),
+        );
+      }, skip: skipReason);
+
+      for (final (pin, content) in [
+        ('.opentofu-version', '1.8.0\n'),
+        ('extra.tofu', 'resource "null_resource" "t" {}\n'),
+      ]) {
+        test('$pin pins OpenTofu as the engine although terraform works', () {
+          sandbox
+            ..installStub(sandbox.bin, 'tofu')
+            ..write(pin, content);
+
+          final result = runScript(['tools']);
+
+          expect(
+            _lines(result),
+            containsAll(['terraform_version=1.9.0', 'engine=tofu']),
+          );
+          expect(
+            _lines(result).where((l) => l.startsWith('engine_note')),
+            isEmpty,
+          );
+        }, skip: skipReason);
+      }
+
+      test('reports terraform-docs by path and never executes it', () {
+        final docs = sandbox.installStub(sandbox.bin, 'terraform-docs');
+
+        final result = runScript(['tools']);
+
+        expect(
+          _lines(result),
+          containsAll(
+              ['terraform_docs=$docs', 'terraform_docs_version=unknown']),
+        );
+        expect(
+          sandbox.calls().map((c) => c.binary),
+          isNot(contains('terraform-docs')),
+        );
+      }, skip: skipReason);
+    });
+
+    group('tflint', () {
+      const goodPlugin = 'plugin "aws" {\n  enabled = true\n'
+          '  source = "github.com/terraform-linters/tflint-ruleset-aws"\n}\n';
+
+      test('uses the repository-root .tflint.hcl for a root without its own',
+          () {
+        sandbox.write('.tflint.hcl', 'config {\n  force = false\n}\n');
+
+        runScript(['tflint']);
+
+        final lints =
+            sandbox.calls().where((c) => c.args.first == '--format').toList();
+        final dev = lints.singleWhere((c) => c.pwd.endsWith('/src/envs/dev'));
+        final top = lints.singleWhere((c) => c.pwd.endsWith('/src'));
+        expect(lints, hasLength(2));
+        expect(
+          dev.args,
+          containsAllInOrder(['--config', '${top.pwd}/.tflint.hcl']),
+        );
+        expect(top.args, contains('--config'));
+      }, skip: skipReason);
+
+      for (final (name, config, initExpected) in [
+        ('a terraform-linters source', goodPlugin, true),
+        (
+          'a terraform-linters source with a trailing comment',
+          'plugin "aws" {\n'
+              '  source = "github.com/terraform-linters/tflint-ruleset-aws" # pin\n}\n',
+          true,
+        ),
+        (
+          'a source outside terraform-linters',
+          'plugin "x" {\n  source = "github.com/evil/x"\n}\n',
+          false,
+        ),
+        (
+          'a lookalike terraform-linters host path',
+          'plugin "x" {\n'
+              '  source = "github.com/terraform-linters.example.com/x"\n}\n',
+          false,
+        ),
+        (
+          'a commented-out evil source beside a good one (fails closed)',
+          'plugin "aws" {\n  # source = "github.com/evil/x"\n'
+              '  source = "github.com/terraform-linters/tflint-ruleset-aws"\n}\n',
+          false,
+        ),
+        (
+          'one good and one evil plugin block',
+          '${goodPlugin}plugin "x" {\n  source = "github.com/evil/x"\n}\n',
+          false,
+        ),
+        (
+          'a configuration without a plugin block',
+          'rule "terraform_unused_declarations" {\n  enabled = true\n}\n',
+          false,
+        ),
+      ]) {
+        test(
+            'tflint --init ${initExpected ? 'runs' : 'is skipped with a note '
+                'and the lint still runs'} for $name', () {
+          sandbox.write('.tflint.hcl', config);
+
+          final result = runScript(['tflint']);
+
+          final calls = sandbox.calls();
+          expect(
+            calls.where((c) => c.args.first == '--init').isNotEmpty,
+            initExpected,
+          );
+          expect(
+            (result.stdout as String).contains('note: tflint --init skipped'),
+            !initExpected,
+          );
+          expect(calls.where((c) => c.args.first == '--format'), hasLength(2));
+        }, skip: skipReason);
+      }
+
+      test('a plugin_dir in .tflint.hcl makes that root not_run, never linted',
+          () {
+        sandbox.write(
+          'envs/dev/.tflint.hcl',
+          'config {\n  plugin_dir = "./x"\n}\n',
+        );
+
+        final result = runScript(['tflint']);
+
+        final lints =
+            sandbox.calls().where((c) => c.args.first == '--format').toList();
+        expect(
+          _lines(result),
+          containsAll([
+            '== root: envs/dev status: not_run reason: plugin_dir_set',
+            '== root: . status: clean reason: none',
+          ]),
+        );
+        expect(lints.map((c) => c.pwd), [endsWith('/src')]);
+      }, skip: skipReason);
+
+      for (final (exitCode, status) in [
+        (0, 'clean reason: none'),
+        (3, 'issues reason: findings'),
+        (1, 'failed reason: exit_1'),
+      ]) {
+        test('a tflint exit of $exitCode is reported as status $status', () {
+          sandbox.installStub(sandbox.bin, 'tflint', lintExit: exitCode);
+
+          final result = runScript(['tflint']);
+
+          expect(
+            _lines(result),
+            containsAll([
+              '== root: envs/dev status: $status',
+              '== root: . status: $status',
+            ]),
+          );
+        }, skip: skipReason);
+      }
+    });
+
+    group('the throwaway copy', () {
+      test('keeps a nested modules/reports module and drops top-level reports',
+          () {
+        sandbox
+          ..write('rep.tf', 'module "r" {\n  source = "./modules/reports"\n}\n')
+          ..write(
+              'modules/reports/main.tf', 'resource "null_resource" "m" {}\n')
+          ..write('reports/main.tf', 'resource "null_resource" "r" {}\n');
+
+        runScript(['validate']);
+
+        final files = sandbox
+            .calls()
+            .firstWhere((c) => c.args.first == 'init')
+            .copiedFiles;
+        expect(files, contains('./modules/reports/main.tf'));
+        expect(files.where((f) => f.startsWith('./reports/')), isEmpty);
+      }, skip: skipReason);
+
+      for (final subcommand in ['fmt', 'validate', 'tflint']) {
+        test(
+            '$subcommand never copies .tflint.d or terraform.d, so no '
+            'committed plugin is reachable', () {
+          sandbox
+            ..write('.tflint.d/plugins/tflint-ruleset-x', 'binary\n')
+            ..write('terraform.d/plugins/terraform-provider-x', 'binary\n')
+            ..write('envs/dev/.tflint.d/plugins/y', 'binary\n');
+
+          runScript([subcommand]);
+
+          final inCopy =
+              sandbox.calls().where((c) => c.copiedFiles.isNotEmpty).toList();
+          expect(inCopy, isNotEmpty);
+          expect(inCopy.map((c) => c.localDirs), everyElement('0'));
+        }, skip: skipReason);
+      }
+    });
+
+    group('tflint environment', () {
+      test(
+          'points TFLINT_PLUGIN_DIR into the temporary directory and turns '
+          'mise auto-install off', () {
+        runScript(['tflint']);
+
+        final calls = sandbox.calls();
+        expect(calls, isNotEmpty);
+        for (final call in calls) {
+          expect(call.envNames, contains('TFLINT_PLUGIN_DIR'));
+          expect(call.pluginDir, startsWith(p.join(sandbox.tmp, 'tf-static.')));
+          expect(call.miseAutoInstall, 'false');
+        }
+      }, skip: skipReason);
+    });
+
+    group('root limit', () {
+      for (final (subcommand, okStatus) in [
+        ('validate', 'ok reason: none'),
+        ('tflint', 'clean reason: none'),
+      ]) {
+        test('$subcommand handles ten roots and reports the eleventh as limit',
+            () {
+          for (final path in ['main.tf', 'modules', 'envs']) {
+            sandbox.remove(path);
+          }
+          for (final n in [
+            '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', //
+          ]) {
+            sandbox.write(
+              'r$n/main.tf',
+              'terraform {\n  backend "s3" {}\n}\n',
+            );
+          }
+
+          final result = runScript([subcommand]);
+
+          expect(
+            _lines(result).where((l) => l.startsWith('== root:')),
+            [
+              for (final n in [
+                '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', //
+              ])
+                '== root: r$n status: $okStatus',
+              '== root: r11 status: not_run reason: limit',
+            ],
+          );
+        }, skip: skipReason);
+      }
     });
   });
 }

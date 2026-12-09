@@ -23,22 +23,21 @@ EXECUTION STEPS:
 
 2. Read the `key=value` lines it prints:
    - `terraform`, `tofu`, `tflint`, `terraform_docs`: a path, `NOT_INSTALLED`,
-     or `NOT_RUN:<manager>` (a version manager shim exists but no version is
-     selected, so the tool was not run)
+     or `NOT_RUN:<manager>` (a version-manager shim or managed install; not executed by design)
    - `terraform_version`, `tofu_version`, `tflint_version`,
-     `terraform_docs_version`: the reported versions
+     `terraform_docs_version`: the reported versions (always `unknown` for terraform-docs, which is never executed)
    - `engine`: `terraform`, `tofu` or `none`
 
 3. For each tool that is not available, record the consequence:
 
    | Tool state | Consequence |
    |------------|-------------|
-   | `engine=none` | `fmt` and `validate` checks are not run; Tech Stack and Code Quality cap at 84 |
-   | `tflint` missing | tflint check not run; Code Quality caps at 84 |
+   | `engine=none` | `fmt` and `validate` checks are not run for any root; Tech Stack and Code Quality cap at 84 |
+   | `tflint` missing | tflint check not run for any root; Code Quality caps at 84 |
    | `terraform_docs` missing | none: docs checks are static and never need it |
 
 4. Print installation hints for the report, as hints only (never run them):
-   - macOS: `brew install terraform` or `brew install opentofu`;
+   - macOS: `brew install hashicorp/tap/terraform` (Homebrew core's terraform is frozen at 1.5.7) or `brew install opentofu`;
      `brew install tflint`
    - Linux and others: see https://developer.hashicorp.com/terraform/install,
      https://opentofu.org/docs/intro/install/ and

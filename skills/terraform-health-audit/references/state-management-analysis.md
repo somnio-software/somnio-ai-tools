@@ -25,20 +25,20 @@ CHECKS:
 | # | Check | Tool-free | How to verify |
 |---|-------|-----------|---------------|
 | 1 | Every root declares a backend or `cloud` block | yes | a root with neither uses local state: critical for any shared environment |
-| 2 | Backend is remote and supports locking | yes | `s3` (with `use_lockfile` or `dynamodb_table`), `gcs`, `azurerm`, `consul`, `pg`, `cloud`/HCP are remote with locking; `local` and `s3` without locking are findings; do not recommend a locking option you cannot tie to the declared backend type |
+| 2 | Backend is remote and supports locking | yes | `s3` (with `use_lockfile` or `dynamodb_table`; `use_lockfile` is available from Terraform 1.10, recommend it only when the pinned `required_version` allows it), `gcs`, `azurerm`, `consul`, `pg`, `cloud`/HCP are remote with locking; `local` and `s3` without locking are findings; do not recommend a locking option you cannot tie to the declared backend type |
 | 3 | Distinct state key or prefix per root and environment | yes | collect `key`/`prefix`/`workspaces`/`path` per root; two roots (or two environments) sharing one key is CRITICAL (they overwrite each other's state) |
 | 4 | Backend values not hardcoded per environment copy | yes | partial configuration with `-backend-config` or `*.tfbackend` files per environment is preferred over copy-pasted blocks; variables are not allowed in `backend` blocks |
 | 5 | `terraform_remote_state` coupling | yes | count the data sources; a chain of roots reading each other's state couples apply order and exposes all outputs; report each edge as `root -> root`; prefer data sources or published outputs |
 | 6 | `.gitignore` covers state and cache | yes | patterns for `*.tfstate`, `*.tfstate.*` and `.terraform/` must exist; crash logs (`crash.log`) and local override files are a plus |
 | 7 | No state file tracked | yes | `git ls-files | grep -E '\.tfstate(\.|$)'`; any tracked state is a state hygiene finding (secrets inside state are a security topic for `security-audit`, not scored here) |
-| 8 | State encryption or versioning declared where the backend allows | yes | `encrypt = true` for `s3`, bucket versioning evidence in the same repo (a `aws_s3_bucket_versioning` resource), or an equivalent declared in repo; absence in repo is "not declared", never "disabled" |
+| 8 | State versioning/locking declared where the backend allows | yes | bucket versioning evidence in the same repo (an `aws_s3_bucket_versioning` resource), a locking setting declared on the backend, or an equivalent declared in repo; absence in repo is "not declared", never "disabled" |
 
 RULES:
 - Report "Not declared in repository" for settings that live outside the
   repo (a bucket created by hand); never claim the setting is off.
 - Workspaces as the only environment separation are acceptable for small
   repos; note that every workspace shares the backend credentials.
-- Security of the state store (access policies, KMS keys) is not scored.
+- Security of the state store (encryption, access policies, KMS keys) is not scored: encryption, secrets and credential handling belong to `security-audit`.
 
 OUTPUT FORMAT:
 - Per root: backend type, locking yes/no, key/prefix, workspaces

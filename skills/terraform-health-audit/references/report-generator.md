@@ -21,10 +21,8 @@ report with:
   Do NOT apply subjective adjustments.
 - CHECKS THAT COULD NOT RUN: each analysis artifact ends with a check
   table. A check whose tool is missing or whose runner status is
-  `not_run` (also `init_failed` and `failed`) is dropped from its
-  section and the remaining checks are re-weighted, so the section
-  score reflects only what ran. A section where a tool-backed check did
-  not run is capped at 84, never higher. A missing tool is never scored
+  `not_run` (also `init_failed` and `failed`) did not run there. A tool-backed check is dropped only when it ran for no root. When it ran for some roots but not others (10-root limit, private module, init failure), score it on the roots it ran for and list the uncovered roots in Key Findings; no cap. The 84 cap applies only to a section where a tool-backed check was dropped entirely. The remaining checks are re-weighted, so the section
+  score reflects only what ran. A missing tool is never scored
   as a pass or as a failure. Each such section states
   `Score basis: N/M checks` as a bullet in its Key Findings (N checks
   scored out of M checks in the table); that line appears in Key
@@ -181,6 +179,7 @@ dash, middle dot).
 - Child (reusable) modules count: [Count]
 - Resources / data sources: [Count] / [Count]
 - Providers: [Count and names]
+- Providers downloaded for validate: [list from the runner's `providers_downloaded` line, or none]
 - `.tf` files: [Count]
 - Test files: [Count]
 - `required_version` constraint: [Constraint per root, or none]

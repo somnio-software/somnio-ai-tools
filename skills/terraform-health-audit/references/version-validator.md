@@ -1,10 +1,10 @@
 # Terraform Version Validator
 
-> Runs the offline `validate` for every root through the runner and records the diagnostics.
+> Runs the static `validate` (no backend, no state, no plan/apply) for every root through the runner and records the diagnostics.
 
 ---
 
-Goal: Learn whether each root initializes offline and validates, without
+Goal: Learn whether each root initializes (backend disabled; public providers are downloaded) and validates, without
 touching a backend, state or any cloud API.
 
 STEPS:
@@ -18,17 +18,18 @@ STEPS:
 
    | Status | Meaning | Check outcome |
    |--------|---------|---------------|
-   | `ok` | initialized offline and validated | pass |
+   | `ok` | initialized and validated (exit 0; warnings may still exist) | pass; read warnings from the validate JSON `warning_count` and diagnostics, never from the status alone |
    | `invalid` | validate reported errors or warnings | fail, list each diagnostic with file and line |
-   | `init_failed` | offline init could not complete (for example, providers could not be fetched) | not run, state the reason |
+   | `init_failed` | init could not complete (for example, providers could not be fetched) | not run, state the reason |
    | `not_run` | no engine, over the 10-root cap, or skipped | not run, state the reason |
 
 3. Record `providers_downloaded` as printed. Never repeat the runner's
    initialization by hand and never run `init` with a backend.
 
 4. A root with `init_failed` or `not_run` is not a defect of the repository:
-   the `validate` check is dropped for that root and the Code Quality section
-   caps at 84 (see `report-generator.md`).
+   that root is not scored for `validate`; list it in Key Findings. The Code
+   Quality 84 cap applies only if `validate` ran for no root (see
+   `report-generator.md`).
 
 5. Roots beyond the first 10 are listed as `not_run (over the 10-root cap)`.
 

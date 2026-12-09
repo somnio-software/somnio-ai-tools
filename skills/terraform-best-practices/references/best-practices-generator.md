@@ -37,6 +37,10 @@
     scope for this audit; if you notice one, list it once under Low as a pointer
     to the `security-audit` skill and do not score it.
 
+    Version-aware: never recommend a feature the pinned `required_version`
+    lacks (`terraform test` 1.6+, `mock_provider` 1.7+, `moved` 1.1+, S3
+    `use_lockfile` 1.10+).
+
 4.  **GENERATE REPORT USING TEMPLATE**:
     Use the template at:
      "assets/report-template.md"
