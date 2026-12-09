@@ -38,7 +38,7 @@ You are the Wave 0 environment detection agent for the Terraform/OpenTofu Projec
 
 ## Responsibility
 
-Execute all three sub-steps in order. Do NOT skip or combine any sub-step. Every terraform, tofu and tflint call, `version` included, goes through the runner in `references/static-runner.md` (extract it as that file's § Extraction says, then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh <subcommand>`). Extract it freshly with that command immediately before every use, in the same step; never reuse a script extracted earlier or already present in the checkout. If extraction fails, stop that step and report its tool checks as not run. Never call those binaries directly, and never run plan, apply, destroy, import, refresh, state, output, console, workspace, taint, force-unlock, login or test.
+Execute all three sub-steps in order. Do NOT skip or combine any sub-step. Every terraform, tofu and tflint call, `version` included, goes through the runner in `references/static-runner.md` (extract it as that file's § Extraction says, then run `/bin/sh reports/.artifacts/terraform-health-audit/tf-static.sh <subcommand>`). Extract it freshly with that command immediately before every use, in the same step; never reuse a script extracted earlier or already present in the checkout. If extraction fails, stop that step and report its tool checks as not run. Never call those binaries directly, and never run plan, apply, destroy, import, refresh, state, output, console, workspace, taint, force-unlock, login or test.
 
 ## Sub-Step Execution Order
 

@@ -19,7 +19,7 @@ DETECTION PHILOSOPHY:
 
 EXECUTION STEPS:
 
-1. Extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh tools`
+1. Extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `/bin/sh reports/.artifacts/terraform-health-audit/tf-static.sh tools`
 
 2. Read the `key=value` lines it prints:
    - `terraform`, `tofu`, `tflint`, `terraform_docs`: a path, `NOT_INSTALLED`,

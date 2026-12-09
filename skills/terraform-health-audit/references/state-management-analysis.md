@@ -11,7 +11,7 @@ static.
 
 EFFICIENCY REQUIREMENTS:
 - Target: 6 or fewer total tool calls for this entire analysis
-- Get the root list from the runner so counts agree: extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`
+- Get the root list from the runner so counts agree: extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `/bin/sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`
 - Batch `grep` over `backend` and `cloud` blocks
 
 WHAT TO READ:

@@ -115,10 +115,11 @@ or an internal failure exits non-zero.
   deleted from the copy, `tflint --init` never runs, and only TFLint's bundled
   default rules run. Exit 0 is `clean`, exit 2 (findings) is `issues`,
   anything else (exit 1: error or configuration failure) is `failed`. A root
-  that holds both `X.tf` and `X.tofu` (or `X.tf.json` and `X.tofu.json`) of the
-  same file is `not_run` with reason `tofu_override`: OpenTofu uses the `.tofu`
-  file while TFLint reads the `.tf` one, so the lint would not match what
-  OpenTofu validates (`validate` itself is unchanged). Each
+  that holds any `*.tofu` or `*.tofu.json` file is `not_run` with reason
+  `tofu_files`: TFLint reads only `.tf` and `.tf.json`, so it would skip the
+  OpenTofu files (and lint a `.tf` file a same-named `.tofu` file overrides)
+  and report a clean result for code it never read (`validate` itself is
+  unchanged). Each
   root prints `== root: <r> status: clean|issues|failed|not_run reason: <short>`
   and the compact findings, or the last 20 lines of a failure.
 
@@ -643,12 +644,9 @@ cmd_validate() {
 # TFLint configuration is never read, and --init never runs.
 tflint_root() {
   if ! enter_root "$1"; then header "$1" not_run outside_copy; return 0; fi
-  # OpenTofu prefers X.tofu over X.tf; TFLint reads X.tf, so the lint is moot.
-  for tf_f in "$WORK"/*.tofu; do
-    if [ -f "$tf_f" ] && [ -f "${tf_f%.tofu}.tf" ]; then header "$1" not_run tofu_override; return 0; fi
-  done
-  for tf_f in "$WORK"/*.tofu.json; do
-    if [ -f "$tf_f" ] && [ -f "${tf_f%.tofu.json}.tf.json" ]; then header "$1" not_run tofu_override; return 0; fi
+  # TFLint reads only .tf and .tf.json: a root with OpenTofu files is not linted.
+  for tf_f in "$WORK"/*.tofu "$WORK"/*.tofu.json; do
+    if [ -f "$tf_f" ]; then header "$1" not_run tofu_files; return 0; fi
   done
   rc=0
   lout=$(run_scrubbed "$tflint_state" --format compact --config "$tmp/runner.tflint.hcl" 2>&1) || rc=$?

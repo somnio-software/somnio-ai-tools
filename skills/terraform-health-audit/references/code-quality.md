@@ -14,11 +14,11 @@ EFFICIENCY REQUIREMENTS:
 
 EXECUTION:
 
-1. Extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh fmt`
+1. Extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `/bin/sh reports/.artifacts/terraform-health-audit/tf-static.sh fmt`
    - It ends with `fmt_status=clean|unformatted|not_run:<reason>`
    - `unformatted` lists the files `fmt -check` would change; it never
      rewrites a file
-2. Extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh tflint`
+2. Extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `/bin/sh reports/.artifacts/terraform-health-audit/tf-static.sh tflint`
    - Per root: `== root: <r> status: clean|issues|failed|not_run reason: ...`
      followed by the issues
    - `failed` and `not_run` mean the check did not run for that root

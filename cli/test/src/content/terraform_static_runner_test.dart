@@ -404,6 +404,36 @@ void main() {
     });
   });
 
+  group('terraform skills launch the runner', () {
+    final bareSh = RegExp(r'(^|[^/\w])sh reports/');
+    final skillFiles = [
+      for (final dir in ['terraform-health-audit', 'terraform-best-practices'])
+        ...Directory(p.join(_repoRoot(), 'skills', dir))
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.md')),
+    ];
+
+    test('through /bin/sh, never a bare sh resolved from PATH', () {
+      final offenders = [
+        for (final f in skillFiles)
+          if (bareSh.hasMatch(f.readAsStringSync()))
+            p.relative(f.path, from: _repoRoot()),
+      ];
+
+      expect(offenders, isEmpty);
+    });
+
+    test('and at least one file carries the absolute-shell launch', () {
+      const launch = '/bin/sh $_scriptPath';
+
+      expect(
+        skillFiles.any((f) => f.readAsStringSync().contains(launch)),
+        isTrue,
+      );
+    });
+  });
+
   group('tf-static.sh', () {
     group('credential scrubbing', () {
       test('validate hands the tools none of the caller\'s credentials', () {
@@ -926,7 +956,7 @@ void main() {
       }
     });
 
-    group('tofu override', () {
+    group('tofu files', () {
       void singleRoot(Map<String, String> files) {
         for (final path in ['main.tf', 'modules', 'envs']) {
           sandbox.remove(path);
@@ -953,21 +983,6 @@ void main() {
             'x.tofu.json': '{"provider":{}}\n'
           },
         ),
-      ]) {
-        test('tflint does not run on a root with $name', () {
-          singleRoot(files);
-
-          final result = runScript(['tflint']);
-
-          expect(
-            _lines(result),
-            contains('== root: . status: not_run reason: tofu_override'),
-          );
-          expect(lintCalls(), isEmpty);
-        }, skip: skipReason);
-      }
-
-      for (final (name, files) in [
         (
           'a .tofu file with no .tf sibling',
           {'main.tofu': 'provider "aws" {}\n'}
@@ -977,18 +992,30 @@ void main() {
           {'a.tf': 'provider "aws" {}\n', 'b.tofu': 'provider "aws" {}\n'},
         ),
       ]) {
-        test('tflint still lints a root with $name', () {
+        test('tflint does not run on a root holding $name (tofu_files)', () {
           singleRoot(files);
 
           final result = runScript(['tflint']);
 
           expect(
             _lines(result),
-            contains('== root: . status: clean reason: none'),
+            contains('== root: . status: not_run reason: tofu_files'),
           );
-          expect(lintCalls(), hasLength(1));
+          expect(lintCalls(), isEmpty);
         }, skip: skipReason);
       }
+
+      test('tflint still lints a root with only .tf files', () {
+        singleRoot({'main.tf': 'provider "aws" {}\n'});
+
+        final result = runScript(['tflint']);
+
+        expect(
+          _lines(result),
+          contains('== root: . status: clean reason: none'),
+        );
+        expect(lintCalls(), hasLength(1));
+      }, skip: skipReason);
 
       test('validate still runs for a root whose tflint is skipped', () {
         singleRoot({
