@@ -18,7 +18,7 @@ import 'package:test/test.dart';
 
 /// Skills using weight family A: no Performance section, has a slot-B
 /// section (Repositories & Data Layer / Data Layer).
-const _groupA = ['flutter', 'python', 'nestjs', 'dotnet'];
+const _groupA = ['flutter', 'python', 'nestjs', 'dotnet', 'terraform'];
 
 /// Skills using weight family B: no slot-B section, has a Performance
 /// section instead.
@@ -218,6 +218,7 @@ void main() {
           const validSlot6 = [
             'Repositories & Data Layer',
             'Data Layer',
+            'Module Interfaces',
             'Testing'
           ];
           expect(
@@ -616,6 +617,28 @@ void main() {
     });
   });
 
+  group('terraform health template: security is out of scope', () {
+    final tfLines = lines['terraform']!;
+
+    test('no scorecard row or numbered section is named Security', () {
+      final scorecard = _sectionRange(tfLines, '## 2. At-a-Glance Scorecard');
+      final rows = tfLines
+          .sublist(scorecard.start, scorecard.end)
+          .where((l) => l.trimLeft().startsWith('|'));
+      expect(rows.where((l) => l.contains('Security')), isEmpty,
+          reason: 'terraform scorecard must not score Security');
+      expect(
+        headings['terraform']!.where((h) => h.title.contains('Security')),
+        isEmpty,
+        reason: 'terraform template must not have a Security section',
+      );
+    });
+
+    test('points security work at the security-audit skill', () {
+      expect(content['terraform'], contains('security-audit'));
+    });
+  });
+
   group('security-audit report-template.md drift check', () {
     final path = p.join(_repoRoot(), 'skills', 'security-audit', 'assets',
         'report-template.md');
@@ -832,7 +855,8 @@ void main() {
           reason: 'a comment line naming default-allow-ssh does not manage it');
       write('infra/main.tf',
           'resource "google_compute_firewall" "ssh" { name = "default-allow-ssh" }\n');
-      expect(rows(), 0, reason: 'a .tf line naming default-allow-ssh manages it');
+      expect(rows(), 0,
+          reason: 'a .tf line naming default-allow-ssh manages it');
       write('infra/main.tf', 'terraform {}\n');
       write('infra/terraform.tfvars', 'rules = { "default-allow-ssh" = {} }\n');
       expect(rows(), 0, reason: 'a name in terraform.tfvars is managed');
