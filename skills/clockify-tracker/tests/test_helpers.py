@@ -212,10 +212,13 @@ class TestClockifyUtc(HelperTestCase):
                 "from zoneinfo import ZoneInfo; ZoneInfo('Europe/Madrid')", env
             )
         if probe.returncode != 0:
+            detail = probe.stderr.strip()
             # Windows without `pip install tzdata` is the one legitimate gap.
             if os.name == "nt":
-                raise unittest.SkipTest("python3 zoneinfo data missing")
-            raise AssertionError("python3 with zoneinfo data is required for the clockify_utc tests")
+                raise unittest.SkipTest(f"python3 zoneinfo data missing: {detail}")
+            raise AssertionError(
+                f"python3 with zoneinfo data is required for the clockify_utc tests: {detail}"
+            )
 
     def utc(self, *args: str, extra_env: Optional[dict] = None):
         script = (
@@ -300,8 +303,12 @@ class TestClockifyUtc(HelperTestCase):
             "sys.exit(4)\n",
             {**self.env, **env},
         )
-        if probe.returncode != 0:
-            self.skipTest("this Python does not raise OSError for a directory zone")
+        # Exit 3 is the 3.14+ case; anything else means the probe itself broke.
+        if probe.returncode == 3:
+            self.skipTest(
+                f"this Python does not raise OSError for a directory zone: {probe.stderr.strip()}"
+            )
+        self.assertEqual(probe.returncode, 0, probe.stderr)
         result = self.utc("Europe", "2025-03-31 09:00-10:00", extra_env=env)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
