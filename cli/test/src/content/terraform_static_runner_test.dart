@@ -37,12 +37,12 @@ const _stub = r'''#!/bin/sh
 leaks=$(find . \( -name .git -o -name .terraform -o -name '*.tfstate*' \) | grep -c .)
 localdirs=$(find "$TMPDIR/src" \( -name .tflint.d -o -name terraform.d \) 2>/dev/null | wc -l | tr -d ' ')
 srcfiles=$(cd "$TMPDIR/src" 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ,)
-printf 'argv=%s|pwd=%s|home=%s|aws_md=%s|gce_md=%s|leaks=%s|env=%s|bin=%s|plugins=%s|mise=%s|localdirs=%s|srcfiles=%s\n' \
+printf 'argv=%s|pwd=%s|home=%s|aws_md=%s|gce_md=%s|leaks=%s|env=%s|bin=%s|plugins=%s|mise=%s|localdirs=%s|srcfiles=%s|path=%s\n' \
   "$*" "$(pwd -P)" "$HOME" "${AWS_EC2_METADATA_DISABLED-}" \
   "${GCE_METADATA_HOST-}" "$leaks" \
   "$(env | cut -d= -f1 | sort | tr '\n' ,)" \
   "$(basename "$0")" "${TFLINT_PLUGIN_DIR-}" "${MISE_AUTO_INSTALL-}" \
-  "$localdirs" "$srcfiles" >> '@LOG@'
+  "$localdirs" "$srcfiles" "$PATH" >> '@LOG@'
 case $1 in
   version) @VERSION@ ;;
   fmt)
@@ -89,6 +89,7 @@ final class _Call {
   String get binary => _fields['bin']!;
   String get pluginDir => _fields['plugins']!;
   String get miseAutoInstall => _fields['mise']!;
+  String get path => _fields['path']!;
   String get localDirs => _fields['localdirs']!;
   Set<String> get copiedFiles =>
       _fields['srcfiles']!.split(',').where((n) => n.isNotEmpty).toSet();
@@ -750,125 +751,80 @@ void main() {
       const goodPlugin = 'plugin "aws" {\n  enabled = true\n'
           '  source = "github.com/terraform-linters/tflint-ruleset-aws"\n}\n';
 
-      test('uses the repository-root .tflint.hcl for a root without its own',
-          () {
-        sandbox.write('.tflint.hcl', 'config {\n  force = false\n}\n');
+      test(
+          'never passes or stages a repository .tflint.hcl, lints with the '
+          'runner config only', () {
+        const repoConfig = '# repository rules\n'
+            'config {\n  force = true # comment\n}\n'
+            'plugin "aws" { # inline\n  enabled = true\n'
+            '  source = "github.com/terraform-linters/tflint-ruleset-aws"\n}\n';
+        sandbox
+          ..write('.tflint.hcl', repoConfig)
+          ..write('envs/dev/.tflint.hcl', repoConfig);
 
         runScript(['tflint']);
 
         final lints =
             sandbox.calls().where((c) => c.args.first == '--format').toList();
-        final dev = lints.singleWhere((c) => c.pwd.endsWith('/src/envs/dev'));
-        final top = lints.singleWhere((c) => c.pwd.endsWith('/src'));
-        expect(lints, hasLength(2));
-        expect(
-          dev.args,
-          containsAllInOrder(['--config', '${top.pwd}/.tflint.hcl']),
+        final runnerConfig = p.join(
+          p.dirname(lints.singleWhere((c) => c.pwd.endsWith('/src')).pwd),
+          'runner.tflint.hcl',
         );
-        expect(top.args, contains('--config'));
+        expect(lints, hasLength(2));
+        for (final lint in lints) {
+          expect(
+            lint.args,
+            ['--format', 'compact', '--config', runnerConfig],
+          );
+          expect(lint.copiedFiles, isNot(contains('./.tflint.hcl')));
+          expect(lint.copiedFiles, isNot(contains('./envs/dev/.tflint.hcl')));
+        }
       }, skip: skipReason);
 
-      for (final (name, config, initExpected, noteExpected) in [
-        ('a terraform-linters source', goodPlugin, true, false),
+      for (final (name, path, config) in [
+        ('a terraform-linters plugin block', '.tflint.hcl', goodPlugin),
         (
-          'a terraform-linters source with a trailing comment',
+          'a plugin block with a trailing comment',
+          '.tflint.hcl',
           'plugin "aws" {\n'
               '  source = "github.com/terraform-linters/tflint-ruleset-aws" # pin\n}\n',
-          true,
-          false,
         ),
         (
-          'a source outside terraform-linters',
+          'a plugin source outside terraform-linters',
+          'envs/dev/.tflint.hcl',
           'plugin "x" {\n  source = "github.com/evil/x"\n}\n',
-          false,
-          true,
         ),
         (
-          'a lookalike terraform-linters host path',
-          'plugin "x" {\n'
-              '  source = "github.com/terraform-linters.example.com/x"\n}\n',
-          false,
-          true,
+          'a plugin_dir in a config block',
+          'envs/dev/.tflint.hcl',
+          'config {\n  plugin_dir = "./x"\n}\n',
         ),
         (
-          'a commented-out evil source beside a good one (fails closed)',
-          'plugin "aws" {\n  # source = "github.com/evil/x"\n'
-              '  source = "github.com/terraform-linters/tflint-ruleset-aws"\n}\n',
-          false,
-          true,
-        ),
-        (
-          'one good and one evil plugin block',
-          '${goodPlugin}plugin "x" {\n  source = "github.com/evil/x"\n}\n',
-          false,
-          true,
-        ),
-        (
-          'a configuration without a plugin block',
-          'rule "terraform_unused_declarations" {\n  enabled = true\n}\n',
-          false,
-          false,
+          'a one-line config { plugin_dir }',
+          '.tflint.hcl',
+          'config { plugin_dir = "x" }\n',
         ),
       ]) {
         test(
-            'tflint --init ${initExpected ? 'runs' : 'is skipped'}, the note '
-            'is ${noteExpected ? 'printed' : 'not printed'} and the lint '
-            'still runs for $name', () {
-          sandbox.write('.tflint.hcl', config);
+            'lints every root with the runner config, never runs --init and '
+            'prints no note for $name', () {
+          sandbox.write(path, config);
 
           final result = runScript(['tflint']);
 
           final calls = sandbox.calls();
-          expect(
-            calls.where((c) => c.args.first == '--init').isNotEmpty,
-            initExpected,
-          );
-          expect(
-            (result.stdout as String).contains('note: tflint --init skipped'),
-            noteExpected,
-          );
+          expect(calls.where((c) => c.args.first == '--init'), isEmpty);
           expect(calls.where((c) => c.args.first == '--format'), hasLength(2));
+          expect(result.stdout, isNot(contains('--init')));
+          expect(
+            _lines(result),
+            containsAll([
+              '== root: envs/dev status: clean reason: none',
+              '== root: . status: clean reason: none',
+            ]),
+          );
         }, skip: skipReason);
       }
-
-      test('a plugin_dir in .tflint.hcl makes that root not_run, never linted',
-          () {
-        sandbox.write(
-          'envs/dev/.tflint.hcl',
-          'config {\n  plugin_dir = "./x"\n}\n',
-        );
-
-        final result = runScript(['tflint']);
-
-        final lints =
-            sandbox.calls().where((c) => c.args.first == '--format').toList();
-        expect(
-          _lines(result),
-          containsAll([
-            '== root: envs/dev status: not_run reason: plugin_dir_set',
-            '== root: . status: clean reason: none',
-          ]),
-        );
-        expect(lints.map((c) => c.pwd), [endsWith('/src')]);
-      }, skip: skipReason);
-
-      test('a one-line config { plugin_dir } makes every root not_run', () {
-        sandbox.write('.tflint.hcl', 'config { plugin_dir = "x" }\n');
-
-        final result = runScript(['tflint']);
-
-        expect(
-          _lines(result),
-          containsAll([
-            '== root: envs/dev status: not_run reason: plugin_dir_set',
-            '== root: . status: not_run reason: plugin_dir_set',
-          ]),
-        );
-        expect(
-          sandbox.calls().where((c) => c.args.first == '--format'),
-          isEmpty,
-        );
-      }, skip: skipReason);
 
       test(
           'never loads a repository .tflint.json, lints with the runner config',
@@ -889,36 +845,6 @@ void main() {
           );
         }
         expect(runnerConfig, isNot(startsWith(sandbox.fixture)));
-      }, skip: skipReason);
-
-      test(
-          'an unapproved plugin source lints with the runner config and '
-          'prints the note naming the root', () {
-        sandbox.write(
-          'envs/dev/.tflint.hcl',
-          'plugin "x" {\n  source = "github.com/evil/x"\n}\n',
-        );
-
-        final result = runScript(['tflint']);
-
-        final calls = sandbox.calls();
-        final dev = calls
-            .where((c) => c.args.first == '--format')
-            .singleWhere((c) => c.pwd.endsWith('/src/envs/dev'));
-        final runnerConfig = p.join(
-          p.dirname(p.dirname(p.dirname(dev.pwd))),
-          'runner.tflint.hcl',
-        );
-        expect(dev.args, containsAllInOrder(['--config', runnerConfig]));
-        expect(calls.where((c) => c.args.first == '--init'), isEmpty);
-        expect(
-          _lines(result),
-          contains(
-            'note: tflint --init skipped for envs/dev: plugin sources are '
-            'not all github.com/terraform-linters/; the repository '
-            'configuration is not used',
-          ),
-        );
       }, skip: skipReason);
 
       for (final (exitCode, status) in [
@@ -1064,6 +990,92 @@ void main() {
           expect(call.pluginDir, startsWith(p.join(sandbox.tmp, 'tf-static.')));
           expect(call.miseAutoInstall, 'false');
         }
+      }, skip: skipReason);
+    });
+
+    group('PATH handling', () {
+      const utilities = [
+        'tar', 'find', 'sed', 'awk', 'grep', 'sort', 'cat', 'mktemp', 'rm',
+        'wc', 'tr', 'dirname', 'basename', 'readlink', 'paste', 'tail', //
+      ];
+
+      for (final subcommand in ['validate', 'tflint']) {
+        test(
+            '$subcommand never runs a tar, find or other utility planted on '
+            'the caller\'s PATH or in the repository', () {
+          final markers = Directory(p.join(sandbox.root, 'markers'))
+            ..createSync();
+          for (final dir in [
+            p.join(sandbox.root, 'evil-bin'),
+            p.join(sandbox.fixture, 'vendored-bin'),
+            sandbox.fixture,
+          ]) {
+            for (final name in utilities) {
+              File(p.join(dir, name))
+                ..createSync(recursive: true)
+                ..writeAsStringSync(
+                  '#!/bin/sh\necho ran > "${markers.path}/$name"\nexit 99\n',
+                );
+              Process.runSync('chmod', ['+x', p.join(dir, name)]);
+            }
+          }
+
+          final result = runScript(
+            [subcommand],
+            pathDirs: [
+              p.join(sandbox.root, 'evil-bin'),
+              p.join(sandbox.fixture, 'vendored-bin'),
+              '.',
+              sandbox.bin,
+              '/usr/bin',
+              '/bin',
+            ],
+          );
+
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          expect(
+            markers.listSync().map((e) => p.basename(e.path)),
+            isEmpty,
+          );
+          expect(sandbox.calls(), isNotEmpty);
+          expect(
+            _lines(result),
+            contains('== root: . status: ${switch (subcommand) {
+              'validate' => 'ok',
+              _ => 'clean',
+            }} reason: none'),
+          );
+        }, skip: skipReason);
+      }
+
+      test(
+          'starts each tool with its own canonical directory plus the system '
+          'directories and no other directory of the caller\'s PATH', () {
+        final lintDir = p.join(sandbox.root, 'lint-bin');
+        sandbox.installStub(lintDir, 'tflint');
+        final linkedBin = p.join(sandbox.root, 'linked-bin');
+        final linkedLint = p.join(sandbox.root, 'linked-lint');
+        Link(linkedBin).createSync(sandbox.bin);
+        Link(linkedLint).createSync(lintDir);
+
+        runScript(
+          ['tools'],
+          pathDirs: [
+            linkedLint,
+            linkedBin,
+            '/opt/leak/bin',
+            '/usr/bin',
+            '/bin',
+          ],
+        );
+
+        final byBinary = {
+          for (final call in sandbox.calls()) call.binary: call.path,
+        };
+        expect(byBinary, {
+          'terraform': '${sandbox.bin}:/usr/bin:/bin:/usr/sbin:/sbin',
+          'tflint': '$lintDir:/usr/bin:/bin:/usr/sbin:/sbin',
+        });
       }, skip: skipReason);
     });
 

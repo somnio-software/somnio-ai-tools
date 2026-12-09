@@ -17,6 +17,7 @@
     - Documentation Analysis
 
 2.  **COMPUTE OVERALL SCORE**:
+    If a section artifact is missing, show that section as `N/A` with the reason, exclude it from the overall, renormalise the remaining weights proportionally (each weight divided by the sum of the included weights) and add a note to the overall listing the excluded sections. Never emit `Unknown/100` beside a numeric overall.
     Calculate weighted average:
     - Module Design & Composition: 20%
     - Variables & Outputs: 20%

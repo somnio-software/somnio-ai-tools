@@ -11,12 +11,12 @@ static.
 
 EFFICIENCY REQUIREMENTS:
 - Target: 6 or fewer total tool calls for this entire analysis
-- Get the root list from the runner so counts agree: extract the runner as in `static-runner.md` § Extraction (same directory as this file), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`
+- Get the root list from the runner so counts agree: extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`
 - Batch `grep` over `backend` and `cloud` blocks
 
 WHAT TO READ:
 - `backend "<type>"` blocks and `cloud {}` blocks in `terraform {}`
-- `-backend-config` files (`*.tfbackend`) and how CI passes them
+- `-backend-config` files (`*.tfbackend`): file names and how CI passes them only. Never read the contents of `*.tfvars`, `*.tfvars.json`, `.env*` or `*.tfbackend` files in the original checkout (they may hold credentials); use file names and `git ls-files`. From backend configuration extract only the storage-address fields needed for identity (backend type, bucket/container/organization/workspace name, key/prefix/path, `workspace_key_prefix`, region), never other values
 - `data "terraform_remote_state"` blocks
 - `.gitignore`, and `git ls-files` for state files
 
@@ -26,7 +26,7 @@ CHECKS:
 |---|-------|-----------|---------------|
 | 1 | Every root declares a backend or `cloud` block | yes | a root with neither uses local state: critical for any shared environment |
 | 2 | Backend is remote and supports locking | yes | `s3` (with `use_lockfile` or `dynamodb_table`; `use_lockfile` is available from Terraform 1.10, recommend it only when the pinned `required_version` allows it), `gcs`, `azurerm`, `consul`, `pg`, `cloud`/HCP are remote with locking; `local` and `s3` without locking are findings; do not recommend a locking option you cannot tie to the declared backend type |
-| 3 | Distinct state key or prefix per root and environment | yes | collect the full backend identity per root: backend type, bucket/container/organization, `key`/`prefix`/`path`, and workspace or `workspace_key_prefix`; two roots (or two environments) are a collision, CRITICAL, only when the whole identity matches (they overwrite each other's state); the same key in a different bucket, container or workspace is not a collision |
+| 3 | Distinct state storage address per root and workspace | yes | a collision is two roots resolving to the same effective storage address for the same workspace (they overwrite each other's state), CRITICAL. S3: bucket + key for the default workspace (`workspace_key_prefix` does not apply to it); bucket + `workspace_key_prefix` + workspace + key for named workspaces. gcs: bucket + prefix. azurerm: storage account + container + key. remote/cloud: organization + workspace. The same key in a different bucket, container or workspace is not a collision. When the address cannot be resolved statically (variables, partial configuration), report it as unresolved, never as a collision or a pass |
 | 4 | Backend values not hardcoded per environment copy | yes | partial configuration with `-backend-config` or `*.tfbackend` files per environment is preferred over copy-pasted blocks; variables are not allowed in `backend` blocks |
 | 5 | `terraform_remote_state` coupling | yes | count the data sources; a chain of roots reading each other's state couples apply order and exposes all outputs; report each edge as `root -> root`; prefer data sources or published outputs |
 | 6 | `.gitignore` covers state and cache | yes | patterns for `*.tfstate`, `*.tfstate.*` and `.terraform/` must exist; crash logs (`crash.log`) and local override files are a plus |
@@ -56,7 +56,7 @@ state is ignored and untracked, remote-state coupling is minimal.
 Fair (70-84): remote backends everywhere but a missing lock setting on one,
 heavy `terraform_remote_state` use, `.gitignore` gaps.
 
-Weak (0-69): local state in a shared environment, a shared key between roots
-or environments, or tracked state files.
+Weak (0-69): local state in a shared environment, two roots resolving to the same
+effective storage address, or tracked state files.
 
 This section has no tool-backed check, so no cap applies.

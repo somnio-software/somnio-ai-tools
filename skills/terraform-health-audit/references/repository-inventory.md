@@ -12,17 +12,22 @@ EFFICIENCY REQUIREMENTS:
 - Target: 6 or fewer total tool calls for this entire analysis
 - Use batch `find`/`ls`/`grep -c` commands; do not read every file
 - Get the root list from the runner, so the counts agree with the other steps:
-  extract the runner as in `static-runner.md` § Extraction (same directory as this file), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`
+  extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`
 - Never call terraform, tofu or tflint directly
 
 IMPORTANT: Apply REASONABLE production standards. A small single-root repo
 does not need a `modules/` tree.
 
 DEFINITIONS:
-- Root module: a directory the runner's `roots` lists (it holds a backend, a
-  `provider` block, or is where `init` would be run).
-- Child (reusable) module: a directory under `modules/` (or referenced by a
-  `module` block `source`) that declares no backend and no `provider` block.
+- Root module: a directory the runner's `roots` lists: a directory not called
+  as a local module, or one with a backend or `cloud` block.
+- Child (reusable) module: a directory under `modules/` or referenced by a
+  local `module` block `source`; declaring a `provider` block does not make it
+  a root (it is a provider-placement finding).
+- Known limitation: root discovery reads local module `source` lines line by
+  line, so a single-line `module` block or several modules in one compact
+  `.tf.json` document can make a called module look like a root. Check the root
+  list against the module calls you read and correct the inventory by hand.
 - Environment layout: directory per environment (`envs/dev`, `envs/prod`),
   Terraform workspaces, or `*.tfvars` per environment.
 

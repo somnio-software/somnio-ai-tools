@@ -9,7 +9,7 @@ touching a backend, state or any cloud API.
 
 STEPS:
 
-1. Extract the runner as in `static-runner.md` § Extraction (same directory as this file), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh validate`
+1. Extract the runner freshly as in `static-runner.md` § Extraction (same directory as this file), immediately before this call and never reusing an earlier file (if extraction fails, stop this step and report its tool checks as not run), then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh validate`
 
 2. The runner validates all roots (at most 10) in one call. For each root it
    prints `== root: <r> status: ok|invalid|init_failed|not_run reason: ...`

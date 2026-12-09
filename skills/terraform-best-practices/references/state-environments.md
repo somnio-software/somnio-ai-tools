@@ -13,7 +13,13 @@ STANDARDS SOURCE (embedded, do not fetch the web):
   https://developer.hashicorp.com/terraform/language/style
 - Rules not stated in that page are marked "Somnio recommendation".
 
-STATIC ONLY: read `*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json`, `*.tfvars`, `.gitignore` and CI configuration files.
+STATIC ONLY: read `*.tf`, `*.tf.json`, `*.tofu`, `*.tofu.json`, `.gitignore` and CI configuration files.
+Never read the contents of `*.tfvars`, `*.tfvars.json`, `.env*` or partial backend
+configuration files (`*.tfbackend`) in the original checkout: they may hold secrets.
+Hygiene checks use file names and whether git tracks them (`git ls-files`). From
+backend configuration extract only the storage-address fields needed for identity
+(backend type, bucket/container/organization/workspace name, key/prefix/path,
+`workspace_key_prefix`, region), never other values.
 Never run `terraform init`, `state` or `workspace` commands and never read state
 files. Security review (secrets, access policies) is out of scope; refer to
 `security-audit`. Terragrunt is out of scope.
@@ -61,8 +67,8 @@ ANALYSIS TARGETS:
     *   Always commit all Terraform code, `.terraform.lock.hcl`, `.gitignore`.
     *   Somnio recommendation: non-sensitive per-environment values live in a
         committed `<env>.tfvars` or `terraform.tfvars` per environment directory;
-        flag `*.auto.tfvars` surprises and values duplicated across environment
-        files that should be defaults.
+        flag `*.auto.tfvars` surprises by file name. Judge this from file names
+        and `git ls-files` only; never open the files.
 
 6.  **State Sharing** (HashiCorp): avoid sharing full state files; prefer
     `tfe_outputs` or provider data sources over `terraform_remote_state` where
