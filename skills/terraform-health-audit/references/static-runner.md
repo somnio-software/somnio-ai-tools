@@ -11,8 +11,8 @@
 
 ## Trust boundary
 
-`init -backend=false` downloads providers and modules, `validate` loads
-(starts) the provider plugins, and `tflint --init` downloads plugins. They run
+`init -backend=false` downloads providers and modules and `validate` loads
+(starts) the provider plugins. They run
 locally with the user's permissions, inside a temporary `HOME` and without
 cloud credentials, but they are not sandboxed. Run the audit only on
 repositories you trust. On a repository you do not trust, call only `tools`,
@@ -106,22 +106,19 @@ or an internal failure exits non-zero.
   nothing is retried with credentials. The last line is
   `providers_downloaded=<host/namespace/type@version list, or none>`.
 - `tflint` lints the same first 10 roots in the copy, always with an explicit
-  `--config`: `<root>/.tflint.hcl`, else the repository-root `.tflint.hcl`,
-  when that file has no `plugin_dir` and no plugin `source =` line outside
-  `"github.com/terraform-linters/<name>"`; otherwise (no such file, or an
-  unapproved plugin source, which also prints a note) a runner-owned empty
-  configuration. It runs `tflint --init` only when the configuration has
-  `source =` lines and every one is approved. `.tflint.json` is deleted from
-  the copy. Exit 0 is `clean`, exit 2 (findings) is `issues`, anything else
-  (exit 1: error or configuration failure) is `failed`. Each root prints
-  `== root: <r> status: clean|issues|failed|not_run reason: <short>`
+  `--config` pointing at a runner-owned empty configuration. Repository TFLint
+  rules and plugins are not applied: `.tflint.hcl` and `.tflint.json` are
+  deleted from the copy, `tflint --init` never runs, and only TFLint's bundled
+  default rules run. Exit 0 is `clean`, exit 2 (findings) is `issues`,
+  anything else (exit 1: error or configuration failure) is `failed`. Each
+  root prints `== root: <r> status: clean|issues|failed|not_run reason: <short>`
   and the compact findings, or the last 20 lines of a failure.
 
 ## Safety contract
 
 - No credential reaches a tool. Every binary runs through one function that
-  starts it with `env -i` and only fixed variables: a `PATH` of the directories
-  of `git` and `ssh` plus `/usr/bin:/bin`, a `HOME` inside the temporary
+  starts it with `env -i` and only fixed variables: a `PATH` of the started
+  binary's own canonical directory plus `/usr/bin:/bin:/usr/sbin:/sbin`, a `HOME` inside the temporary
   directory, `TF_CLI_CONFIG_FILE=/dev/null`, the automation and no-prompt
   switches, a git and ssh configuration that reads nothing and asks for
   nothing, the version-manager auto-install switches set to `false`, a
@@ -141,7 +138,7 @@ or an internal failure exits non-zero.
   repository is refused.
 - Only these invocations exist: `<engine> version`, `<engine> fmt -check`,
   `<engine> init -backend=false -input=false`, `<engine> validate`,
-  `tflint --version`, `tflint --init` and `tflint` itself. `terraform-docs`
+  `tflint --version` and `tflint` itself (no `--init`). `terraform-docs`
   is never executed. `init` never runs without `-backend=false`, so no
   backend is configured and no state is read. There is no code path for
   `plan`, `apply`, `state`, `test`, `import`, `destroy` or any other
@@ -151,7 +148,13 @@ or an internal failure exits non-zero.
   printed), and each root's physical path is checked to lie under the copy
   before a tool starts there (else `not_run` with reason `outside_copy`).
   `fmt` never prints a diff or source text, only file names.
-- Binaries are resolved with `command -v` before the environment is scrubbed,
+- The caller's `PATH` is used only to look up `terraform`, `tofu`,
+  `tflint` and `terraform-docs`. From the start of the script every other
+  utility (`tar`, `find`, `sed`, `awk`, `git`, `ssh` and the rest) is resolved
+  from `/usr/bin:/bin:/usr/sbin:/sbin`, so an executable placed on the caller's
+  `PATH` or in the repository is never run by the staging code or by a child
+  process.
+- Binaries are resolved with `command -v` on that caller `PATH`,
   canonicalized (every symlink component resolved) and run by that absolute
   path. A binary whose canonical path lies inside the audited repository, or
   that cannot be resolved, is reported as `NOT_INSTALLED` with a line on
@@ -161,19 +164,14 @@ or an internal failure exits non-zero.
   install; not executed by design), and nothing is ever installed or
   switched.
 - Binaries committed to the audited repository do not run. The copy leaves
-  out `.tflint.d` and `terraform.d` (the repository-local plugin
-  directories), and `TFLINT_PLUGIN_DIR` points at an empty directory in the
-  temporary directory, so tflint finds only plugins that `tflint --init`
-  downloaded from `github.com/terraform-linters/`. A `.tflint.hcl` that
-  sets `plugin_dir` (including the one-line `config { plugin_dir = "x" }`) could point tflint back into the copy, so the script
-  does not lint with it: that root reports `not_run` with reason
-  `plugin_dir_set`.
-- `tflint --init` downloads a plugin only from `github.com/terraform-linters/`
-  and only when the configuration names nothing else.
+  out `.tflint.d`, `terraform.d`, `.tflint.hcl` and `.tflint.json`, and
+  `TFLINT_PLUGIN_DIR` points at an empty directory in the temporary directory.
+  TFLint always runs with the runner-owned empty `--config`, so a repository
+  configuration (`plugin_dir`, plugin blocks, rules) is never parsed or
+  applied and no plugin is installed or started.
 - "Static" means no backend, no state and no plan or apply; it does not
   mean network-free. `init` downloads public providers and modules without
-  credentials, `tflint --init` downloads terraform-linters plugins, and
-  `validate` starts the provider binaries to read their schemas, so the
+  credentials, and `validate` starts the provider binaries to read their schemas, so the
   audited repository's provider and module choices do run code from the
   registries. A private module, registry or
   provider makes `validate` `not_run`, never a retry with credentials, and an
@@ -185,9 +183,15 @@ or an internal failure exits non-zero.
 # Static Terraform/OpenTofu/tflint runner for the terraform-health-audit skill.
 # Run from the audited repository's root: tf-static.sh tools|roots|fmt|validate|tflint
 # Only version, fmt -check, init -backend=false and validate (and tflint's
-# --version, --init and lint) exist here. Every binary runs in a temporary
+# --version and lint) exist here. Every binary runs in a temporary
 # copy of the tree under a scrubbed environment.
 set -eu
+
+# The caller's PATH is kept only to find terraform, tofu, tflint and
+# terraform-docs; every other utility comes from the trusted system dirs.
+USER_PATH=$PATH
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
 
 ROOT_LIMIT=10
 BACKEND_RE='(^|[[:space:]])backend[[:space:]]+"|(^|[[:space:]])cloud[[:space:]]*\{|"backend"[[:space:]]*:|"cloud"[[:space:]]*:'
@@ -273,7 +277,7 @@ is_path() {
 # binary that cannot be canonicalized or that lives inside the audited
 # repository is treated as not found.
 resolve() {
-  found=$(command -v "$1" 2>/dev/null) || found=
+  found=$(PATH=$USER_PATH; command -v "$1" 2>/dev/null) || found=
   if ! is_path "$found"; then echo NOT_INSTALLED; return 0; fi
   mgr=$(manager_of "$found")
   if [ -n "$mgr" ]; then echo "NOT_RUN:$mgr"; return 0; fi
@@ -303,20 +307,6 @@ state_reason() {
   esac
 }
 
-# Directory of a helper the tools may call; never a version-manager shim dir
-# or a directory inside the audited repository.
-helper_dir() {
-  found=$(command -v "$1" 2>/dev/null) || found=
-  if is_path "$found" && [ -z "$(manager_of "$found")" ]; then
-    hd_dir=$(cd -P "$(dirname "$found")" 2>/dev/null && pwd -P) || hd_dir=
-    case $hd_dir/ in
-      "$repo_real"/*) return 0 ;;
-    esac
-    if [ -n "$hd_dir" ]; then echo "$hd_dir"; fi
-  fi
-  return 0
-}
-
 # Everything is resolved here, before the environment is scrubbed.
 terraform_state=$(resolve terraform)
 tofu_state=$(resolve tofu)
@@ -325,14 +315,6 @@ tdocs_state=$(resolve terraform-docs)
 versions_done=
 terraform_ver=
 tofu_ver=
-
-SAFE_PATH=/usr/bin:/bin
-for hd in "$(helper_dir git)" "$(helper_dir ssh)"; do
-  case ":$SAFE_PATH:" in
-    *":$hd:"*) ;;
-    *) if [ -n "$hd" ]; then SAFE_PATH="$hd:$SAFE_PATH"; fi ;;
-  esac
-done
 
 tmp_base=${TMPDIR:-/tmp}
 tmp=$(mktemp -d "${tmp_base%/}/tf-static.XXXXXX")
@@ -348,11 +330,14 @@ WORK=$tmp
 
 # The only way a binary is started: absolute path, empty environment but the
 # variables below, working directory $WORK (a path inside the temporary copy).
+# Its PATH is the binary's own canonical directory plus the trusted system
+# directories.
 run_scrubbed() {
   (
+    rs_bin_dir=$(dirname "$1")
     cd "$WORK"
     exec /usr/bin/env -i \
-      PATH="$SAFE_PATH" \
+      PATH="$rs_bin_dir:/usr/bin:/bin:/usr/sbin:/sbin" \
       HOME="$tmp/home" \
       TMPDIR="$tmp" \
       TF_IN_AUTOMATION=1 \
@@ -504,7 +489,7 @@ copy_tree() {
   src_real=$(cd -P "$tmp/src" && pwd -P)
   find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache \) -prune -exec rm -rf {} +
   find "$tmp/src" -type f \( -name '.env' -o -name '.env.*' -o -name '*.tfvars' -o -name '*.tfvars.json' \
-    -o -name '*.tfstate' -o -name '*.tfstate.*' -o -name '*.pem' -o -name '*.key' -o -name .tflint.json \) -exec rm -f {} +
+    -o -name '*.tfstate' -o -name '*.tfstate.*' -o -name '*.pem' -o -name '*.key' -o -name .tflint.json -o -name .tflint.hcl \) -exec rm -f {} +
   n_links=$(find "$tmp/src" -type l -exec printf '.' \; | wc -c | tr -d '[:space:]')
   find "$tmp/src" -type l -exec rm -f {} +
   n_nl=$(find "$tmp/src" -name "*$nl*" -prune -exec printf '.' \; | wc -c | tr -d '[:space:]')
@@ -643,58 +628,17 @@ cmd_validate() {
   echo "providers_downloaded=$(downloaded_providers)"
 }
 
-# State of a tflint configuration: "unsafe" when a plugin source is not
-# github.com/terraform-linters/<name>, "init" when every source is and there
-# is at least one, "noinit" otherwise (bundled plugins only, or none).
-tflint_cfg_state() {
-  bad=$(grep -E 'source[[:space:]]*=' "$1" |
-    grep -Ev '^[[:space:]]*source[[:space:]]*=[[:space:]]*"github\.com/terraform-linters/[A-Za-z0-9._-]+"[[:space:]]*(#.*)?$' || true)
-  if [ -n "$bad" ]; then echo unsafe; return 0; fi
-  if grep -Eq '^[[:space:]]*plugin[[:space:]]+"' "$1" && grep -Eq '^[[:space:]]*source[[:space:]]*=' "$1"; then
-    echo init
-  else
-    echo noinit
-  fi
-}
-
-# Always lints with an explicit --config: the repository's .tflint.hcl when it
-# passes the guards, else the runner-owned empty one.
+# Always lints with the runner-owned empty --config: the repository's
+# TFLint configuration is never read, and --init never runs.
 tflint_root() {
   if ! enter_root "$1"; then header "$1" not_run outside_copy; return 0; fi
-  cfg=$tmp/runner.tflint.hcl
-  user_cfg=$WORK/.tflint.hcl
-  if [ ! -f "$user_cfg" ] && [ -f "$src_real/.tflint.hcl" ]; then user_cfg=$src_real/.tflint.hcl; fi
-  if [ -f "$user_cfg" ]; then
-    if grep -Eq '(^|[{;[:space:]])plugin_dir[[:space:]]*=' "$user_cfg"; then
-      header "$1" not_run plugin_dir_set
-      return 0
-    fi
-    cstate=$(tflint_cfg_state "$user_cfg")
-    case $cstate in
-      unsafe)
-        echo "note: tflint --init skipped for $1: plugin sources are not all github.com/terraform-linters/; the repository configuration is not used"
-        ;;
-      init)
-        cfg=$user_cfg
-        rc=0
-        iout=$(run_scrubbed "$tflint_state" --init --config "$cfg" 2>&1) || rc=$?
-        if [ "$rc" -ne 0 ]; then
-          header "$1" failed tflint_init_failed
-          printf '%s\n' "$iout" | tail -n 20
-          return 0
-        fi
-        ;;
-      *) cfg=$user_cfg ;;
-    esac
-  fi
   rc=0
-  lout=$(run_scrubbed "$tflint_state" --format compact --config "$cfg" 2>&1) || rc=$?
+  lout=$(run_scrubbed "$tflint_state" --format compact --config "$tmp/runner.tflint.hcl" 2>&1) || rc=$?
   case $rc in
     0) header "$1" clean none ;;
     2) header "$1" issues findings ;;
     *)
-      if printf '%s\n' "$lout" | grep -q 'tflint --init'; then why=plugin_not_installed; else why=exit_$rc; fi
-      header "$1" failed "$why"
+      header "$1" failed "exit_$rc"
       printf '%s\n' "$lout" | tail -n 20
       return 0
       ;;

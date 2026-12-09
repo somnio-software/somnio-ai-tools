@@ -215,7 +215,7 @@ FORMATTING RULES
 6. SUBSECTION HEADERS: Use "Description:", "Score:", etc.
 7. BULLET POINTS: Use "- " for all lists
 8. NUMBERED LISTS: Use "1. ", "2. " format
-9. SCORES: Always format as "[Score]/100 ([Label])"
+9. SCORES: Always format as "[Score]/100 ([Label])", except an `N/A` section, which is kept as `N/A` with its reason
 10. LABELS: Use "Strong" (85-100), "Fair" (70-84), "Weak" (0-69)
 
 --------------------------------------------------------------------
@@ -224,8 +224,8 @@ CONTENT REQUIREMENTS
 
 1. All sections must be present and in order
 2. Each section must have all required subsections
-3. Scores must be integers (0-100)
-4. Labels must match score ranges
+3. Scores must be integers (0-100), except a section shown as `N/A` with a reason (missing or unavailable artifact): preserve it exactly, never replace it with a number or `Unknown/100`
+4. Labels must match score ranges; an `N/A` section has no label. The overall uses renormalised weights over the included sections and carries a note listing the excluded sections; keep that note
 5. Evidence must reference actual file paths
 6. Recommendations must be actionable
 7. Risks must be specific and relevant

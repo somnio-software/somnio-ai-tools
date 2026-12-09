@@ -14,10 +14,11 @@ executed independently and produces output that feeds into the final report.
 The audit is **static**: it reads files and runs only static checks
 (no backend, no state, no plan/apply: `fmt -check`, `validate` and `tflint`)
 through one fixed runner script. The runner's `init` downloads public
-providers and modules, and `tflint --init` downloads terraform-linters
-plugins. It never plans, applies,
+providers and modules. TFLint runs with an empty runner-owned configuration, so
+only its bundled default rules apply; repository TFLint rules and plugins are
+not applied and `tflint --init` is never run. It never plans, applies,
 destroys, imports or touches state, and it never needs cloud credentials.
-Tool steps download providers and plugins and run them locally in a temporary
+Tool steps download providers and run them locally in a temporary
 HOME with no cloud credentials, so run this audit on trusted repositories only
 (`references/static-runner.md`). The canon is the HashiCorp style guide
 (https://developer.hashicorp.com/terraform/language/style). OpenTofu repos
@@ -98,7 +99,10 @@ You are a master at:
   test files are classified statically
 - **Every `terraform`, `tofu` and `tflint` call, `version` included, goes
   through the runner** described in `references/static-runner.md`. Never
-  call those binaries directly
+  call those binaries directly. Each step extracts the runner freshly
+  (`static-runner.md` § Extraction) immediately before using it and never
+  reuses a previously extracted file; if extraction fails, that step stops and
+  reports its tool checks as not run
 - **Never run `terraform-docs`**: documentation checks are static (config
   file and `<!-- BEGIN_TF_DOCS -->` markers)
 - **Do not recommend a feature the pinned `required_version` lacks**
@@ -350,7 +354,7 @@ mkdir -p reports
 - Wave-based parallelization accelerates analysis using the Agent tool
 - Clear separation of concerns
 - Strict no-shortcuts enforcement ensures complete, evidence-based analysis
-- No plan, apply or state access: safe to run on any checkout without credentials
+- No plan, apply or state access, and tool steps run inside a scrubbed environment with no cloud credentials. They still download and run providers locally with the user's permissions, so for untrusted repositories only `tools`, `roots` and `fmt` are safe
 
 ## Subagent Dispatch (in-session)
 

@@ -13,11 +13,16 @@ STEPS:
 
 1. Take the engine and version from the `tools` output of
    `tool-installer.md` (do not call `terraform version` yourself; if you need
-   a fresh read, run the runner's `tools` subcommand again after extracting it
-   as in `static-runner.md` § Extraction (same directory as this file)).
+   a fresh read, run the runner's `tools` subcommand again after freshly extracting it
+   as in `static-runner.md` § Extraction (same directory as this file); if
+   extraction fails, report the tool checks as not run).
 
-2. List the roots: run `sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`.
-   Every count in this step comes from that list.
+2. List the roots: first extract the runner freshly with the standard command
+   in `static-runner.md` § Extraction, immediately before this call, then run
+   `sh reports/.artifacts/terraform-health-audit/tf-static.sh roots`. Never reuse
+   a script extracted earlier or already present in the checkout. If extraction
+   fails, stop this step and report its tool checks as not run. Every count in
+   this step comes from that list.
 
 3. Collect the declared constraints:
    - `required_version` in each root's `terraform {}` block (`*.tf`, `*.tf.json`,

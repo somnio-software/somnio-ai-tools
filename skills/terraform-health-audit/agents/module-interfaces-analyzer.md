@@ -56,7 +56,7 @@ If the reference file is unavailable, perform the analysis using the process abo
 
 ## Quality Standards
 
-- Every terraform, tofu and tflint call, `version` included, goes through the runner in `references/static-runner.md` (extract it as that file's § Extraction says, then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh <subcommand>`). Never call those binaries directly, and never run plan, apply, destroy, import, refresh, state, output, console, workspace, taint, force-unlock, login or test.
+- Every terraform, tofu and tflint call, `version` included, goes through the runner in `references/static-runner.md` (extract it as that file's § Extraction says, then run `sh reports/.artifacts/terraform-health-audit/tf-static.sh <subcommand>`). Extract it freshly with that command immediately before every use, in the same step; never reuse a script extracted earlier or already present in the checkout. If extraction fails, stop that step and report its tool checks as not run. Never call those binaries directly, and never run plan, apply, destroy, import, refresh, state, output, console, workspace, taint, force-unlock, login or test.
 - Every finding must reference a specific file path (with line where possible).
 - Never invent resources, variables, backends or files. If something is missing, report "Not found" with an impact assessment.
 - Security (secrets, IAM, misconfigurations, `sensitive`, OIDC) is not scored here; leave it to `security-audit`.

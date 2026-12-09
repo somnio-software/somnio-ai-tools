@@ -22,7 +22,7 @@
 
 3.  **SECTION STRUCTURE**:
     Each scored section (3 to 9) must include, in this order:
-    - Score (0-100 integer)
+    - Score (0-100 integer; a section shown as `N/A` with a reason stays `N/A` with no label, and the overall keeps its note listing excluded sections with renormalised weights; never replace it with a number)
     - Description (one-paragraph summary)
     - The section's structured sub-fields exactly as the template renders them
       (for example `**Module Layout:**`, `**Variable Coverage:**`)
