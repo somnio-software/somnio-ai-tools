@@ -47,7 +47,7 @@ clockify_py() {
 clockify_key() {
   local k=${CLOCKIFY_API_KEY:-}
   if [ -z "$k" ] && [ -n "${CLOCKIFY_API_KEY_FILE:-}" ]; then
-    if [ -f "$CLOCKIFY_API_KEY_FILE" ] && [ -r "$CLOCKIFY_API_KEY_FILE" ]; then
+    if [ -r "$CLOCKIFY_API_KEY_FILE" ] && [ ! -d "$CLOCKIFY_API_KEY_FILE" ]; then
       k=$(tr -d '[:space:]' < "$CLOCKIFY_API_KEY_FILE")
       [ -n "$k" ] || echo "CLOCKIFY_API_KEY_FILE names an empty file; trying the secret store" >&2
     else echo "CLOCKIFY_API_KEY_FILE is set, but the file it names is missing or unreadable; trying the secret store" >&2

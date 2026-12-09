@@ -48,33 +48,48 @@ def _python_has_zoneinfo() -> bool:
     return probe.returncode == 0
 
 
-def _bash_receives_env() -> bool:
-    """False when `bash` ignores the env= dict (for example WSL's bash on Windows)."""
+def _probe_bash() -> Optional[str]:
+    """None when `bash` receives the env= dict; else why it does not.
+
+    Runs once. HOME is empty and stdin is closed so a real ~/.bashrc cannot
+    add output to the marker.
+    """
     if not BASH:
-        return False
+        return "bash not found on PATH"
     marker = "clockify-env-probe-7f3a"
-    try:
-        probe = subprocess.run(
-            [BASH, "-c", 'printf %s "${CLOCKIFY_ENV_PROBE:-}"'],
-            env={"PATH": os.environ.get("PATH", ""), "CLOCKIFY_ENV_PROBE": marker},
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return probe.stdout == marker
+    with tempfile.TemporaryDirectory() as empty_home:
+        try:
+            probe = subprocess.run(
+                [BASH, "-c", 'printf %s "${CLOCKIFY_ENV_PROBE:-}"'],
+                env={
+                    "PATH": os.environ.get("PATH", ""),
+                    "HOME": empty_home,
+                    "CLOCKIFY_ENV_PROBE": marker,
+                },
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+        except (OSError, subprocess.SubprocessError) as e:
+            return f"bash probe failed to run: {e!r}"
+    if probe.stdout != marker:
+        return f"bash did not pass the test environment through (probe printed {probe.stdout!r})"
+    return None
 
 
-BASH_USABLE = _bash_receives_env()
-BASH_SKIP_REASON = (
-    "bash not available, or it does not receive the test environment "
-    "(for example WSL's bash on Windows), so the helpers cannot be tested in isolation"
-)
+# Only Windows may skip: WSL's bash ignores env=. Anywhere else a broken probe is a failure.
+BASH_PROBE_ERROR = _probe_bash()
 
 
-@unittest.skipUnless(BASH_USABLE, BASH_SKIP_REASON)
 class HelperTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if BASH_PROBE_ERROR is not None:
+            if os.name == "nt":
+                raise unittest.SkipTest(BASH_PROBE_ERROR)
+            raise AssertionError(f"bash helper tests cannot run: {BASH_PROBE_ERROR}")
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -99,7 +114,12 @@ class HelperTestCase(unittest.TestCase):
     def run_bash(self, script: str, extra_env: Optional[dict] = None):
         env = {**self.env, **(extra_env or {})}
         return subprocess.run(
-            [BASH, "-c", script], env=env, capture_output=True, text=True, timeout=120
+            [BASH, "-c", script],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=120,
         )
 
 
@@ -147,6 +167,28 @@ class TestClockifyKey(HelperTestCase):
         self.assertTrue("names an empty file" in result.stderr, "no empty-file warning on stderr")
         self.assertTrue(result.stdout == "", "stdout is not empty")
 
+    def test_key_file_from_process_substitution_is_read(self):
+        # Catches a `-f` regular-file check that refuses pipes and /dev/fd paths.
+        script = (
+            _block_with("clockify_key() {")
+            + "\nexport CLOCKIFY_API_KEY_FILE=<(printf 'KEYps')\nclockify_key\n"
+        )
+        result = self.run_bash(script)
+        self.assertTrue(result.stdout == "KEYps", "the key was not read from the pipe")
+        self.assertTrue(result.stderr == "", "stderr is not empty")
+
+    def test_key_file_symlink_to_a_regular_file_is_read(self):
+        target = Path(self._tmp.name) / "real.key"
+        target.write_text("KEYln\n")
+        link = Path(self._tmp.name) / "link.key"
+        try:
+            link.symlink_to(target)
+        except OSError:
+            self.skipTest("cannot create symlinks here")
+        result = self.key(CLOCKIFY_API_KEY_FILE=str(link))
+        self.assertTrue(result.stdout == "KEYln", "the key was not read through the symlink")
+        self.assertTrue(result.stderr == "", "stderr is not empty")
+
     def test_key_file_whitespace_is_stripped(self):
         keyfile = Path(self._tmp.name) / "ok.key"
         keyfile.write_text(" abc123 \n")
@@ -155,9 +197,17 @@ class TestClockifyKey(HelperTestCase):
         self.assertTrue(result.stderr == "", "stderr is not empty")
 
 
-@unittest.skipUnless(BASH_USABLE and _python_has_zoneinfo(), "bash or python3 zoneinfo data missing")
 class TestClockifyUtc(HelperTestCase):
-    def utc(self, *args: str):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if not _python_has_zoneinfo():
+            # Windows without `pip install tzdata` is the one legitimate gap.
+            if os.name == "nt":
+                raise unittest.SkipTest("python3 zoneinfo data missing")
+            raise AssertionError("python3 with zoneinfo data is required for the clockify_utc tests")
+
+    def utc(self, *args: str, extra_env: Optional[dict] = None):
         script = (
             _function_only(_block_with("clockify_py() {"), "clockify_py")
             + "\n"
@@ -166,7 +216,8 @@ class TestClockifyUtc(HelperTestCase):
         )
         return subprocess.run(
             [BASH, "-c", script, "bash", *args],
-            env=self.env,
+            env={**self.env, **(extra_env or {})},
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=120,
@@ -191,8 +242,8 @@ class TestClockifyUtc(HelperTestCase):
             "DST gap time": ("Europe/Madrid", "2025-03-30 02:30-03:30"),
             "DST overlap (fold) time is ambiguous": ("Europe/Madrid", "2025-10-26 02:30-03:30"),
             "trailing junk after a range": ("Europe/Madrid", "2025-03-31 09:00-10:00 junk"),
-            "zone that is a directory": ("Europe", "2025-03-31 09:00-10:00"),
             "non-ASCII digits": ("Europe/Madrid", "٢٠٢٥-٠٣-٣١ ٠٩:٠٠-١٠:٠٠"),
+            "mixed ASCII and non-ASCII digits": ("Europe/Madrid", "٢٠٢٥-03-31 09:00-10:00"),
             "end rolls past the maximum date": ("Europe/Madrid", "9999-12-31 22:00-02:00"),
             "start before the minimum date in UTC": ("Asia/Kolkata", "0001-01-01 00:30-01:00"),
         }
@@ -202,6 +253,35 @@ class TestClockifyUtc(HelperTestCase):
                 self.assertNotEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, "")
                 self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(
+                    len(result.stderr.strip().splitlines()),
+                    1,
+                    "expected exactly one non-empty stderr line",
+                )
+
+    def test_trailing_junk_without_a_space_is_a_shape_error(self):
+        # `match` instead of `fullmatch` would let the junk reach strptime and
+        # fail with a different message.
+        result = self.utc("Europe/Madrid", "2025-03-31 09:00-10:00x")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("expected 'YYYY-MM-DD", result.stderr)
+
+    def test_zone_that_is_a_directory_is_rejected_cleanly(self):
+        # ZoneInfo("Europe") raises IsADirectoryError (an OSError) when the
+        # tzdata package has a directory by that name; a fake package makes it
+        # reproducible without depending on the host's zone files.
+        fake = Path(self._tmp.name) / "fake"
+        (fake / "tzdata" / "zoneinfo" / "Europe").mkdir(parents=True)
+        (fake / "tzdata" / "__init__.py").write_text("")
+        (fake / "tzdata" / "zoneinfo" / "__init__.py").write_text("")
+        result = self.utc(
+            "Europe", "2025-03-31 09:00-10:00", extra_env={"PYTHONPATH": str(fake)}
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Unknown time zone", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_end_before_start_rolls_to_next_day(self):
         result = self.utc("Europe/Madrid", "2025-03-31 22:00-02:00")
