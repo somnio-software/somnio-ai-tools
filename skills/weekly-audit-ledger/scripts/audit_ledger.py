@@ -21,7 +21,8 @@ from datetime import datetime, timedelta, timezone
 
 REPO = re.compile(r"[\w.-]+/[\w.-]+")
 PROJECT = re.compile(r"[A-Z][A-Z0-9]+")
-# The fixer's branch: fix/<KEY>-n-<slug> or chore/<KEY>-n-<slug>, <KEY> the project and n the issue number.
+# The fixer's branch: fix/<ISSUE>-<slug> or chore/<ISSUE>-<slug>, <ISSUE> the ticket's key;
+# an earlier run's <ISSUE>-n-<slug> matches too.
 FIXER_BRANCH = re.compile(r"(?:fix|chore)/([A-Z][A-Z0-9]+-\d+)-.")
 # The triage's run label and its comment on an open ticket whose finding it sees again.
 RUN_LABEL = re.compile(r"weekly-audit-run-(\d{4}-\d{2}-\d{2})$")
