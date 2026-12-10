@@ -93,9 +93,10 @@ or an internal failure exits non-zero.
   a root: a module that declares one but is called by another directory is a
   child module. A `source` whose `../` climbs above the repository root calls
   nothing in it, and names are compared byte by byte (C locale), so a name
-  that is not valid UTF-8 is read like any other. Roots are read from the staged copy (see the safety contract),
-  so a symlinked file is never followed and a path holding a newline or a
-  carriage return is refused (`REFUSED: ...` line, on stderr for `roots`). `.git`, `.terraform`,
+  that is not valid UTF-8 is read like any other. Roots are read from the
+  staged copy (see the safety contract), so a symlinked file is never
+  followed and a path holding a newline or a carriage return is refused
+  (`REFUSED: ...` line, on stderr for `roots`). `.git`, `.terraform`,
   `.terragrunt-cache`, `node_modules` and `vendor` are skipped at any depth,
   and so is the repository's top-level `reports` directory (a nested
   `modules/reports` is scanned).
@@ -172,11 +173,11 @@ A step that reads these lines reports `unreadable_skipped` above 0 or a
   `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.netrc`,
   `.git-credentials`, `*.jks`, `*.ppk`, `.terraformrc`, `terraform.rc`,
   `credentials.tfrc.json`, `.tflint.hcl` and `.tflint.json`; any directory
-  named `.env`, `.env.*`, `.env-*`, `.env_*` or `.envs` (any case; a
-  plain-word name such as `.environments` is copied) is left out whole; and
-  without every symlink and any path holding a newline or a carriage return)
-  in a `mktemp -d` directory outside
-  the repository, removed on exit, hangup, interrupt and termination. A
+  named `.env`, `.env.*`, `.env-*`, `.env_*`, `.envs`, `.envs.*`, `.envs-*`
+  or `.envs_*` (any case; a plain-word name such as `.environments` is
+  copied) is left out whole; and without every symlink and any path holding
+  a newline or a carriage return) in a `mktemp -d` directory outside the
+  repository, removed on exit, hangup, interrupt and termination. A
   file matching those names is never listed or archived, so it never reaches
   the temporary directory; every other readable file is copied, whatever it
   holds (a secret in a file with another name is copied into the private
@@ -706,7 +707,7 @@ src_real=
 tree_find() {
   LC_ALL=C find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
       -o -name .tflint.d -o -name terraform.d -o -path ./reports \
-      -o \( -type d \( -iname '.env' -o -iname '.env.*' -o -iname '.env-*' -o -iname '.env_*' -o -iname '.envs' \) \) \) -prune -o "$@"
+      -o \( -type d \( -iname '.env' -o -iname '.env.*' -o -iname '.env-*' -o -iname '.env_*' -o -iname '.envs' -o -iname '.envs.*' -o -iname '.envs-*' -o -iname '.envs_*' \) \) \) -prune -o "$@"
 }
 copy_tree() {
   if [ -n "$staged" ]; then return 0; fi
@@ -817,7 +818,7 @@ copy_tree() {
   rm -f "$tmp/files.lst" "$tmp/all.lst" "$tmp/dirs.lst" "$tmp/udirs.lst" "$tmp/unreadable.lst" "$tmp/tar.err" "$tmp/find.err" "$tmp/find_d.err"
   rm -rf "$tmp/src/reports"
   src_real=$(cd -P "$tmp/src" && pwd -P)
-  find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache -o -iname '.env' -o -iname '.env.*' -o -iname '.env-*' -o -iname '.env_*' -o -iname '.envs' \) -prune -exec rm -rf {} +
+  find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache -o -iname '.env' -o -iname '.env.*' -o -iname '.env-*' -o -iname '.env_*' -o -iname '.envs' -o -iname '.envs.*' -o -iname '.envs-*' -o -iname '.envs_*' \) -prune -exec rm -rf {} +
   find "$tmp/src" -type f "$@" -exec rm -f {} +
   find "$tmp/src" -type l -exec rm -f {} +
   find "$tmp/src" \( -name "*$nl*" -o -name "*$cr*" \) -prune -exec rm -rf {} +
@@ -834,7 +835,7 @@ print_notes() {
 
 # True when the staged copy holds a .tofu or .tofu.json file (call copy_tree first).
 copy_has_tofu() {
-  [ -n "$(find "$tmp/src" -type f \( -name '*.tofu' -o -name '*.tofu.json' \) -print -quit)" ]
+  [ -n "$(LC_ALL=C find "$tmp/src" -type f \( -name '*.tofu' -o -name '*.tofu.json' \) -print -quit)" ]
 }
 
 # Sets WORK to the physical path of root $1 in the copy; fails when it is
@@ -978,7 +979,7 @@ tofu_in_closure() {
       d=$(sed -n "${i}p" "$tmp/tq")
       i=$((i + 1))
       if [ -z "$d" ]; then continue; fi
-      real=$(cd -P -- "$d" 2>/dev/null && pwd -P) || continue
+      real=$(cd -P "./$d" 2>/dev/null && pwd -P) || continue
       case $real/ in
         "$src_real"/*) ;;
         *) continue ;;
