@@ -1,13 +1,9 @@
 ---
 name: weekly-audit-triage
-description: >
-  Turns the Monday audit reports (security, health, DORA) of each repository, and the failures of the
-  scheduled scans its config declares, into Jira tasks: one task per project per run, children for the
-  small findings, without duplicating what an earlier run already opened. Each repository declares its Jira project, Drive folder and apps in its own
-  .claude/weekly-audit.json. Jira is the only handoff: nothing is written to Drive. Runs unattended from
-  the weekly-fixes routine. Use when someone says "triage the weekly audit", "create the tasks for this
-  week's findings" or "which findings are new". Do NOT use it for a single bug a person found or to
-  implement anything (weekly-audit-fixer).
+description: >-
+  Weekly audit findings to Jira tasks, no duplicates. Triggers: 'triage the
+  weekly audit', 'create tasks for this week's findings', 'which findings
+  are new'.
 ---
 
 # Weekly audit triage

@@ -1,14 +1,9 @@
 ---
 name: weekly-audit-ledger
-description: >
-  Builds the "Audit pending" section of the TL watch message from the weekly audits, per Jira project
-  and repository: tickets labelled audit-auto-fixable that wait for a person's audit-approved (or, under
-  auto_approve, for the fixer), fixer pull requests nobody has reviewed for more than 3 days, and audit
-  tickets whose finding the last 2 runs did
-  not see. Read-only: Jira through the Atlassian connector, GitHub through gh; it writes nothing anywhere.
-  Use when someone says "what is pending in the audits", "audit ledger" or "add the audit pending
-  section". Do NOT use it to approve, close or label a ticket, to review a pull request
-  (weekly-audit-fixer opens them), or to rank people.
+description: >-
+  Read-only list of what weekly audits wait on people for. Triggers: 'what
+  is pending in the audits', 'audit ledger', 'add the audit pending
+  section'.
 ---
 
 # Weekly audit ledger
