@@ -19,7 +19,7 @@ _spec = importlib.util.spec_from_file_location("install_tools", SCRIPT_PATH)
 install_tools = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(install_tools)
 
-# The pins as Closebook's CI writes them (.github/workflows/ci.yml and .github/actions/setup-trivy/action.yml).
+# The pins as a project CI writes them (.github/workflows/ci.yml and .github/actions/setup-trivy/action.yml).
 CI_YML = """jobs:
   changes:
     env:

@@ -1,6 +1,6 @@
 """Tests for scripts/fingerprint.py.
 
-The expected values were produced by the script as it lived in closebook-finance-platform before it
+The expected values were produced by the script as it lived in a project repository before it
 moved here (CLOS-412). Tickets carry `audit-fp-<fingerprint>` labels, so a different value for the
 same finding would re-open every open finding as a new ticket: these values must never change.
 A dependency advisory with `package` is keyed by its package instead (CLOS-414): its pinned value
@@ -27,7 +27,7 @@ KNOWN = [
 
 
 class TestFingerprint(unittest.TestCase):
-    def test_values_match_the_closebook_version(self):
+    def test_values_match_the_original_version(self):
         for finding, expected in KNOWN:
             with self.subTest(finding=finding["title"]):
                 self.assertEqual(fingerprint.fingerprint(finding), expected)
@@ -43,7 +43,7 @@ class TestFingerprint(unittest.TestCase):
         self.assertEqual(fingerprint.fingerprint(a), fingerprint.fingerprint(b))
 
     def test_a_dependency_is_keyed_by_its_package(self):
-        # The same advisory as two dry runs of closebook's routine wrote it on 2026-11-25 (CLOS-414).
+        # The same advisory as two dry runs of a project routine wrote it on 2026-11-25 (CLOS-414).
         run2 = {"source": "security", "rule": "dep-next-advisories", "file": "apps/web/package.json",
                 "title": "Bump next 16.4.3 to >=16.4.5 in apps/web (7 moderate advisories)",
                 "package": "next"}

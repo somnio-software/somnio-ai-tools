@@ -784,7 +784,7 @@ Each repository declares itself in its own `.claude/weekly-audit.json` (Jira pro
 
 **Example prompts:**
 ```
-Triage this week's audit reports for closebook-finance-platform.
+Triage this week's audit reports for sample-app.
 ```
 ```
 Which findings in Monday's reports are new?
@@ -804,7 +804,7 @@ Runs after the triage. For each Jira ticket labelled `audit-auto-fixable` and `a
 
 **Example prompts:**
 ```
-Run the weekly fixer on closebook-finance-platform.
+Run the weekly fixer on sample-app.
 ```
 
 **Requires:** the Atlassian (Jira) connector, `gh`, `git`, `python3`, the `weekly-audit-triage` skill installed (its validator reads the config), and a `.claude/agents/code-reviewer.md` on the repository's base branch.
@@ -819,7 +819,7 @@ Lists what the audit cycle waits on people for, per Jira project and repository:
 
 **Example prompts:**
 ```
-What is pending in the weekly audits for closebook-finance-platform?
+What is pending in the weekly audits for sample-app?
 ```
 
 **Requires:** the Atlassian (Jira) connector, `gh`, and the `weekly-audit-triage` skill (its validator reads each repository's `.claude/weekly-audit.json`).
@@ -840,7 +840,7 @@ Review the open Dependabot PRs of this repository.
 ```
 ```
 DRY RUN
-Review the Dependabot PRs of somnio-products/closebook-finance-platform.
+Review the Dependabot PRs of example-org/sample-app.
 ```
 
 **Requires:** `gh` authenticated as an account that can comment on the repository's pull requests, and `npm` for the peer and module-format checks of an npm major.

@@ -21,7 +21,7 @@ scans = _load("scheduled_scans")
 fingerprint = _load("fingerprint")
 
 WF = "vulnerability-scan.yml"
-REPO = "somnio-products/closebook-finance-platform"
+REPO = "example-org/sample-app"
 NOW = datetime(2026, 11, 30, 13, 0, tzinfo=timezone.utc)  # the Monday triage
 REPO_SCAN = "Scan the repository (lockfile, Dockerfiles, Terraform)"
 IMAGES = "Scan the images"
@@ -187,7 +187,7 @@ class TestCommandLine(unittest.TestCase):
         self.assertTrue(out["could_not_see"][0].startswith(f"{WF}: cannot list its scheduled runs:"))
 
     def test_bad_arguments_exit_2(self):
-        for args in [(), (REPO, WF), ("closebook", WF, "develop"), (REPO, ".github/workflows/x.yml", "develop"),
+        for args in [(), (REPO, WF), ("sample", WF, "develop"), (REPO, ".github/workflows/x.yml", "develop"),
                      (REPO, WF, " ")]:
             with self.subTest(args=args):
                 self.assertEqual(self.run_script(*args).returncode, 2)

@@ -1,11 +1,11 @@
 {
   "_comment": "Read by the weekly-audit-triage and weekly-audit-fixer skills of somnio-software/somnio-ai-tools (skills/weekly-audit-*), from the default branch only. Schema: skills/weekly-audit-triage/references/repo-config.md there. CLOS-412.",
   "version": 1,
-  "repo": "somnio-products/closebook-finance-platform",
+  "repo": "example-org/sample-app",
   "jira_project": "CLOS",
   "base_branch": "develop",
   "drive_folder": "12JvOdKLeA4QAXO9fjjuWRdfGcq9RvMYV",
-  "report_name": "closebook-finance-platform",
+  "report_name": "sample-app",
   "apps": ["apps/api", "apps/web", "apps/mcp"],
   "excluded_paths": [
     "infra/",
@@ -22,8 +22,8 @@
   ],
   "verify": [
     {"name": "build", "run": "pnpm build"},
-    {"name": "web-lint", "run": "pnpm --filter @closebook/web lint"},
-    {"name": "mcp-typecheck", "run": "pnpm --filter @closebook/mcp typecheck"},
+    {"name": "web-lint", "run": "pnpm --filter @sample/web lint"},
+    {"name": "mcp-typecheck", "run": "pnpm --filter @sample/mcp typecheck"},
     {"name": "unit-tests", "run": "pnpm test"},
     {"name": "integration", "run": "pnpm test:int:changed --subset-only"},
     {"name": "dependency-audit", "run": "pnpm check:audit", "when": "dependencies"}
