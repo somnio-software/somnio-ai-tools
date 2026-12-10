@@ -479,8 +479,7 @@ class SkillRegistry {
       id: 'dependabot_review',
       name: 'dependabot-review',
       displayName: 'Dependabot Review',
-      description:
-          'Leaves one comment per open Dependabot pull request with a '
+      description: 'Leaves one comment per open Dependabot pull request with a '
           'verdict (ready to merge, needs work or block) and its reason: CI '
           'on the head SHA and, for a major, its breaking changes against '
           "the repository's usages, peers and module format. Never merges, "

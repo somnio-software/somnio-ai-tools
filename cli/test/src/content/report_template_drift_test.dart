@@ -832,7 +832,8 @@ void main() {
           reason: 'a comment line naming default-allow-ssh does not manage it');
       write('infra/main.tf',
           'resource "google_compute_firewall" "ssh" { name = "default-allow-ssh" }\n');
-      expect(rows(), 0, reason: 'a .tf line naming default-allow-ssh manages it');
+      expect(rows(), 0,
+          reason: 'a .tf line naming default-allow-ssh manages it');
       write('infra/main.tf', 'terraform {}\n');
       write('infra/terraform.tfvars', 'rules = { "default-allow-ssh" = {} }\n');
       expect(rows(), 0, reason: 'a name in terraform.tfvars is managed');
