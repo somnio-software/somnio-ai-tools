@@ -1,14 +1,9 @@
 ---
 name: dependabot-review
-description: >
-  Reviews the open Dependabot pull requests of a repository and leaves one comment per pull request
-  with a verdict (ready to merge, needs work or block) and its reason: whether CI is green on the head
-  SHA and, for a major update, its breaking changes against the repository's own usages, peers and
-  module format. Edits its comment when the head changes; never merges, approves, requests changes,
-  closes, labels or pushes, and never sends a Dependabot command. Runs unattended from the
-  dependabot-review routine, or by hand on the current repository. Use when someone says "review the
-  Dependabot PRs", "is this Dependabot bump safe to merge" or "which Dependabot PRs are waiting". Do
-  NOT use it to merge or adapt the code to a major: a person or a ticket does that.
+description: >-
+  Review open Dependabot PRs: one verdict comment each, never merges.
+  Triggers: 'review the Dependabot PRs', 'is this Dependabot bump safe to
+  merge'.
 ---
 
 # Dependabot review

@@ -1,12 +1,8 @@
 ---
 name: weekly-audit-checks
-description: >
-  The procedure of every "Weekly checks — <repo>" routine: reads the repository's
-  .claude/weekly-audit.json, runs the audits it lists on its base branch, checks each report with
-  report_check.py, uploads the ones that pass to the repository's Drive folder (never overwriting) and
-  posts one Slack message with what was uploaded, rejected and not produced. Runs unattended from a
-  claude.ai routine whose prompt only names the repository. Not an installable skill: routines load it
-  from the somnio-ai-tools commit the repository's ai_tools_ref pins (main when it has none).
+description: >-
+  Weekly checks routine: run the listed audits, upload reports to Drive,
+  post to Slack. Run by 'Weekly checks — <repo>' routines; not installable.
 ---
 
 # Weekly checks
