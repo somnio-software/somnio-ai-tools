@@ -2156,6 +2156,48 @@ void main() {
         expect(left, {'.environments/a/main.tf', '.envsuffix/main.tf'});
       }, skip: skipReason);
 
+      test(
+          'a file or directory removed after the walk is left out and not '
+          'counted as unreadable', () {
+        sandbox
+          ..write('gone.tf', 'provider "aws" {}\n')
+          ..write('gonedir/x.tf', 'provider "aws" {}\n');
+        final extracted = sandbox.extract(extractionCommand!);
+        expect(extracted.exitCode, 0, reason: '${extracted.stderr}');
+        // The removal runs between the walk and the readability checks, as a
+        // concurrent writer would.
+        final script = File(p.join(sandbox.fixture, _scriptPath));
+        final original = script.readAsStringSync();
+        final patched = original.replaceFirst(
+          '\n  n_dirs=0\n',
+          '\n  rm -rf ./gone.tf ./gonedir\n  n_dirs=0\n',
+        );
+        expect(patched, isNot(original), reason: 'anchor not found');
+        script.writeAsStringSync(patched);
+
+        final result = sandbox.run(['roots']);
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(result.stderr, 'symlinks_removed=0\nunreadable_skipped=0\n');
+      }, skip: skipReason);
+
+      test(
+          'a TMPDIR inside the repository is refused before anything is '
+          'created in it', () {
+        // mktemp cannot create anything in a read-only directory, so only a
+        // check made before mktemp reports the refusal.
+        final inside = Directory(p.join(sandbox.fixture, 'scratch'))
+          ..createSync();
+        Process.runSync('chmod', ['555', inside.path]);
+        addTearDown(() => Process.runSync('chmod', ['755', inside.path]));
+
+        final result = runScript(['validate'], env: {'TMPDIR': inside.path});
+
+        expect(result.exitCode, 2, reason: '${result.stderr}');
+        expect(result.stderr, contains('TMPDIR is inside the repository'));
+        expect(File(sandbox.log).readAsStringSync(), isEmpty);
+      }, skip: chmodSkip);
+
       group('tar failures', () {
         // The runner is copied with a `tar` shell function in front of the
         // system tar that mimics what tar reports in each scenario.

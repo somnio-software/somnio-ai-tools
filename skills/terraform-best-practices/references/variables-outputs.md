@@ -39,11 +39,12 @@ ANALYSIS TARGETS:
     *   Expose a variable only if its value will change between deployments;
         overuse of variables harms readability. Apply the "never overridden"
         check to child modules only: flag a variable that no caller (`module`
-        block) ever overrides and that merely mirrors a literal. A root module
-        has no module caller and its tfvars contents are never read (they may
-        hold secrets), so mark a root variable Unknown when any `*.tfvars` or
-        `*.tfvars.json` file exists, and do not flag it. Judge tfvars only by
-        file name; never read `*.tfvars`, `*.tfvars.json` or `.env*` contents.
+        block) ever overrides and that merely mirrors a literal. Never flag a
+        root module variable: it has no module caller, and CI can set it with
+        `-var` or a `TF_VAR_` variable even when no tfvars file exists, so the
+        code alone cannot show it is never overridden. Mark it Unknown. Never
+        read `*.tfvars`, `*.tfvars.json` or `.env*` contents (they may hold
+        secrets).
 
 4.  **Validation** (HashiCorp):
     *   `validation` blocks are used only for uniquely restrictive requirements,

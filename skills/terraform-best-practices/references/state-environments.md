@@ -62,8 +62,11 @@ ANALYSIS TARGETS:
 
 5.  **tfvars and Repository Hygiene** (HashiCorp):
     *   Never commit state files and backups, the lock-info file, the
-        `.terraform` directory, saved plan files, or `.tfvars` files containing
-        sensitive information (check `.gitignore`).
+        `.terraform` directory or saved plan files. For tfvars, check by file
+        name only: list tracked `*.tfvars` and `*.tfvars.json` files with
+        `git ls-files` and check whether `.gitignore` covers the ones whose
+        names suggest secrets (for example `secrets.tfvars` or
+        `credentials.auto.tfvars`); never open them to judge their contents.
     *   Always commit all Terraform code, `.terraform.lock.hcl`, `.gitignore`.
     *   Somnio recommendation: non-sensitive per-environment values live in a
         committed `<env>.tfvars` or `terraform.tfvars` per environment directory;

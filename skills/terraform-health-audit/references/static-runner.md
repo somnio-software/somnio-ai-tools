@@ -145,6 +145,7 @@ starts with the copy's note lines, before its own output (on stderr for
   (the repository root included) plus the unreadable files outside those
   directories, all left out; a file inside an unreadable directory is not
   counted again. Everything below such a directory is missing from the audit.
+  A path removed after the walk listed it is left out and not counted.
 - `REFUSED: <n> path(s) containing a newline or a carriage return were left
   out of the copy`: printed only when there are such paths.
 
@@ -188,7 +189,8 @@ A step that reads these lines reports `unreadable_skipped` above 0 or a
   `--verbatim-files-from`, else the runner stops with one error line), and the build
   fails, copying nothing, when `tar` reports anything but a file that
   changed or vanished while it was read, or when the archive does not hold
-  the listed files. A `TMPDIR` inside the repository is refused.
+  the listed files. A `TMPDIR` inside the repository is refused before
+  anything is created in it.
 - Only these invocations exist: `<engine> version`, `<engine> fmt -check`,
   `<engine> init -backend=false -input=false`, `<engine> validate`,
   `tflint --version` and `tflint` itself (no `--init`). `terraform-docs`
@@ -378,14 +380,15 @@ versions_done=
 terraform_ver=
 tofu_ver=
 
+# TMPDIR is checked before mktemp, so nothing is created in the repository.
 tmp_base=${TMPDIR:-/tmp}
+tmp_base_real=$(cd "$tmp_base" && pwd -P)
+case $tmp_base_real/ in
+  "$repo_real"/*) echo 'tf-static: TMPDIR is inside the repository; refusing' >&2; exit 2 ;;
+esac
 tmp=$(mktemp -d "${tmp_base%/}/tf-static.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
-tmp_real=$(cd "$tmp" && pwd -P)
-case $tmp_real/ in
-  "$repo_real"/*) echo 'tf-static: TMPDIR is inside the repository; refusing' >&2; exit 2 ;;
-esac
 mkdir "$tmp/home" "$tmp/plugin-cache" "$tmp/tflint-plugins"
 
 WORK=$tmp
@@ -744,7 +747,9 @@ copy_tree() {
   : >"$tmp/unreadable.lst"
   : >"$tmp/udirs.lst"
   n_dirs=0
+  # A path removed since the walk is skipped, not counted.
   while IFS= read -r d; do
+    [ -e "$d" ] || continue
     if [ ! -r "$d" ] || [ ! -x "$d" ]; then
       n_dirs=$((n_dirs + 1))
       printf '%s\n' "$d" >>"$tmp/udirs.lst"
@@ -756,6 +761,7 @@ copy_tree() {
       printf '%s\n' "$f" >>"$tmp/files.lst"
       continue
     fi
+    [ -e "$f" ] || continue
     below=
     while IFS= read -r d; do
       case $f in

@@ -47,7 +47,7 @@ You are a Terraform variables & outputs analyzer. Your single responsibility is 
 
 ## Instructions
 
-Read and follow ALL instructions in `references/variables-outputs.md`. That file is the single source of truth for what to analyze and how to format findings. Do not duplicate, paraphrase, or override those instructions here. The "never overridden" check applies to child modules only; a root variable is Unknown when tfvars files exist (their contents are never read). The analysis is static: read code only and never run `terraform` or `tofu` commands.
+Read and follow ALL instructions in `references/variables-outputs.md`. That file is the single source of truth for what to analyze and how to format findings. Do not duplicate, paraphrase, or override those instructions here. The "never overridden" check applies to child modules only; a root variable is never flagged and is marked Unknown, since CI can set it with `-var` or `TF_VAR_` (tfvars contents are never read). The analysis is static: read code only and never run `terraform` or `tofu` commands.
 
 Never read the contents of `*.tfvars`, `*.tfvars.json` or `.env*` files: they may hold secrets. Use only their file names.
 
