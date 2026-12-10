@@ -8,6 +8,7 @@
 // validate and the tflint calls exist.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:somnio/src/content/content_loader.dart';
@@ -281,6 +282,36 @@ void main() {
     '<path of static-runner.md>',
     doc.path,
   );
+
+  // Locales are spelled differently per platform (C.UTF-8 or C.utf8).
+  final utf8Locale = switch (Platform.isWindows) {
+    true => null,
+    false => (Process.runSync('locale', ['-a']).stdout as String)
+        .split('\n')
+        .where(
+          (name) => const {'en_us.utf8', 'c.utf8'}
+              .contains(name.toLowerCase().replaceAll('-', '')),
+        )
+        .firstOrNull,
+  };
+
+  // APFS and some other file systems refuse a name that is not valid UTF-8.
+  final rawNameSupported = switch (Platform.isWindows) {
+    true => false,
+    false => () {
+        final probe = Directory.systemTemp.createTempSync('tf_raw_name_');
+        try {
+          File.fromRawPath(
+            Uint8List.fromList([...utf8.encode('${probe.path}/'), 0xff]),
+          ).writeAsStringSync('x');
+          return true;
+        } on FileSystemException {
+          return false;
+        } finally {
+          probe.deleteSync(recursive: true);
+        }
+      }(),
+  };
 
   late _Sandbox sandbox;
 
@@ -1516,6 +1547,87 @@ void main() {
           [r'== root: a\n..\n.. status: not_run reason: tofu_files'],
         );
         expect(lintCalls(), isEmpty);
+      }, skip: skipReason);
+    });
+
+    group('names the runner must not mangle', () {
+      void only(Map<String, String> files) {
+        for (final path in ['main.tf', 'modules', 'envs']) {
+          sandbox.remove(path);
+        }
+        files.forEach(sandbox.write);
+      }
+
+      const backend = 'terraform {\n  backend "s3" {}\n}\n';
+
+      test(
+          'a dash-named directory with a backend block is a root even when '
+          'another directory calls it', () {
+        only({
+          'main.tf': 'module "m" {\n  source = "./-net"\n}\n',
+          '-net/main.tf': backend,
+        });
+
+        final result = runScript(['roots']);
+
+        expect(result.stdout, '-net\n.\n');
+      }, skip: skipReason);
+
+      test(
+          'a .tofu file reached through a module call into a dash-named '
+          'directory still skips tflint (tofu_files)', () {
+        only({
+          'main.tf': 'module "m" {\n  source = "./-mod"\n}\n',
+          '-mod/main.tf': 'resource "null_resource" "x" {}\n',
+          '-mod/main.tofu': 'resource "null_resource" "y" {}\n',
+        });
+
+        final result = runScript(['tflint']);
+
+        expect(
+          _lines(result).where((l) => l.startsWith('== root:')),
+          ['== root: . status: not_run reason: tofu_files'],
+        );
+      }, skip: skipReason);
+
+      test(
+          'a file name that is not valid UTF-8 does not break root discovery '
+          'under a UTF-8 locale', () {
+        only({
+          'envs/dev/main.tf': backend,
+          'main.tf': 'provider "aws" {}\n',
+        });
+        Directory(p.join(sandbox.fixture, 'a')).createSync();
+        File.fromRawPath(
+          Uint8List.fromList([
+            ...utf8.encode('${sandbox.fixture}/a/'),
+            0xff,
+            ...utf8.encode('.tf'),
+          ]),
+        ).writeAsStringSync('provider "aws" {}\n');
+
+        final result = runScript(['roots'], env: {'LC_ALL': utf8Locale!});
+
+        expect(result.stdout, 'envs/dev\n.\na\n');
+      },
+          skip: skipReason ??
+              switch ((utf8Locale, rawNameSupported)) {
+                (null, _) => 'no UTF-8 locale installed on this host',
+                (_, false) => 'the file system refuses a non-UTF-8 name',
+                _ => null,
+              });
+
+      test(
+          'a source climbing above the repository root calls nothing, so the '
+          'in-repo directory of that name stays a root', () {
+        only({
+          'main.tf': 'module "x" {\n  source = "../outside"\n}\n',
+          'outside/main.tf': 'provider "aws" {}\n',
+        });
+
+        final result = runScript(['roots']);
+
+        expect(result.stdout, '.\noutside\n');
       }, skip: skipReason);
     });
 
