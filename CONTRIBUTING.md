@@ -202,6 +202,7 @@ dart test --coverage                        # With coverage
 - **Branches:** `{type}/{TICKET}_{description}` — see [Git Branch Format](docs/skills.md#git-branch-format)
 - **Commits:** every commit written on a branch follows the [`git-commit-format` skill](skills/git-commit-format/SKILL.md): Conventional Commits title, past-tense bullets, no `Co-Authored-By`, `Signed-off-by` or AI attribution trailers. Agents invoke the skill (install it with `somnio skills install --agent <id> --skills git-commit-format`); people write the same format by hand. Merge commits git generates and squash commits, whose message comes from the PR title and body, are outside this rule. See [Git Commit Format](docs/skills.md#git-commit-format)
 - **Pull requests:** Conventional Commits title, no AI attribution — see [Git PR Format](docs/skills.md#git-pr-format)
+- **No real project names:** this repository is public. Never commit or post the name of a real client, product, project or repository (nor its org/repo path, npm scope, Drive folder, Slack channel or figures from its runs) — in code, docs, the CHANGELOG, tests, fixtures, commit messages, PR bodies or review comments. Use placeholders such as `example-org/sample-app` (`@sample/` scope), `example-org/billing-api` and `example-org/mobile-app`. Jira ticket keys are fine.
 
 ---
 
