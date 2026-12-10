@@ -1,9 +1,9 @@
 ---
 name: dependabot-review
 description: >-
-  Review open Dependabot PRs, never merges. Triggers: 'review the Dependabot
-  PRs', 'is this Dependabot bump safe to merge', 'which Dependabot PRs are
-  waiting'.
+  Review open Dependabot PRs, never merges or adapts code. Triggers: 'review
+  the Dependabot PRs', 'is this Dependabot bump safe to merge', 'which
+  Dependabot PRs are waiting'.
 ---
 
 # Dependabot review

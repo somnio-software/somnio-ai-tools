@@ -2,7 +2,7 @@
 name: weekly-audit-checks
 description: >-
   Weekly checks routine: run the listed audits, upload reports to Drive,
-  post to Slack. Run by 'Weekly checks — <repo>' routines; not installable.
+  post to Slack. Run by 'Weekly checks — <repo>' routines; not a Somnio CLI skill.
 ---
 
 # Weekly checks
