@@ -33,7 +33,7 @@ There is no build step — Dart runs from source. CI gate is `dart analyze` + `d
 
 ### Version bumps
 
-The version lives in **two** places that must stay in sync: `cli/pubspec.yaml` and `cli/lib/src/version.dart` (`packageVersion`). Update both, and add an entry to `cli/CHANGELOG.md`.
+The version lives in **two** places that must stay in sync: `cli/pubspec.yaml` and `cli/lib/src/version.dart` (`packageVersion`). Update both, and add an entry to `cli/CHANGELOG.md`. An unreleased version gets one bump and one entry, fixes to an unmerged change go into its own PR, and PRs merge in version order — see [Version Management](docs/contributing.md#version-management).
 
 ## CLI architecture (the big picture)
 
