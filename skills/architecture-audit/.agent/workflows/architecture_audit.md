@@ -1,7 +1,8 @@
 ---
 description: >-
-  Read-only modular architecture audit, /100 score. Triggers: 'architecture
-  audit', 'modularity audit', 'feature boundaries', 'module coupling'.
+  Modular architecture audit, read-only. Triggers: 'architecture audit',
+  'modularity audit', 'feature boundaries', 'dependency graph audit',
+  'module coupling'.
 ---
 
 # Modular Architecture Audit

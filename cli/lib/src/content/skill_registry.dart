@@ -330,9 +330,9 @@ class SkillRegistry {
       aliases: ['somnio-aa', 'aa'],
       displayName: 'Architecture Audit',
       description:
-          "Read-only modular architecture audit, /100 score. Triggers: "
-          "'architecture audit', 'modularity audit', 'feature boundaries', "
-          "'module coupling'.",
+          "Modular architecture audit, read-only. Triggers: 'architecture "
+          "audit', 'modularity audit', 'feature boundaries', 'dependency "
+          "graph audit', 'module coupling'.",
       planRelativePath: 'skills/architecture-audit/SKILL.md',
       rulesDirectory: 'skills/architecture-audit/references',
       workflowPath:
@@ -467,9 +467,9 @@ class SkillRegistry {
       name: 'dependabot-review',
       displayName: 'Dependabot Review',
       description:
-          "Review open Dependabot PRs: one verdict comment each, never "
-          "merges. Triggers: 'review the Dependabot PRs', 'is this "
-          "Dependabot bump safe to merge'.",
+          "Review open Dependabot PRs, never merges. Triggers: 'review the "
+          "Dependabot PRs', 'is this Dependabot bump safe to merge', "
+          "'which Dependabot PRs are waiting'.",
       planRelativePath: 'skills/dependabot-review/SKILL.md',
       assetDirectories: ['skills/dependabot-review/scripts'],
     ),
