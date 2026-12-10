@@ -91,7 +91,9 @@ or an internal failure exits non-zero.
   string, every module block on a line, so one-line module blocks and compact
   `.tf.json` are read in full). A `provider "` block alone does not make
   a root: a module that declares one but is called by another directory is a
-  child module. Roots are read from the staged copy (see the safety contract),
+  child module. A `source` whose `../` climbs above the repository root calls
+  nothing in it, and names are compared byte by byte (C locale), so a name
+  that is not valid UTF-8 is read like any other. Roots are read from the staged copy (see the safety contract),
   so a symlinked file is never followed and a path holding a newline or a
   carriage return is refused (`REFUSED: ...` line, on stderr for `roots`). `.git`, `.terraform`,
   `.terragrunt-cache`, `node_modules` and `vendor` are skipped at any depth,
@@ -170,8 +172,10 @@ A step that reads these lines reports `unreadable_skipped` above 0 or a
   `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.netrc`,
   `.git-credentials`, `*.jks`, `*.ppk`, `.terraformrc`, `terraform.rc`,
   `credentials.tfrc.json`, `.tflint.hcl` and `.tflint.json`; any directory
-  named `.env`, `.env.*`, `.env-*`, `.env_*` or `.envs` (any case; a plain-word name such as `.environments` is copied) is left out whole; and without every symlink and any path
-  holding a newline or a carriage return) in a `mktemp -d` directory outside
+  named `.env`, `.env.*`, `.env-*`, `.env_*` or `.envs` (any case; a
+  plain-word name such as `.environments` is copied) is left out whole; and
+  without every symlink and any path holding a newline or a carriage return)
+  in a `mktemp -d` directory outside
   the repository, removed on exit, hangup, interrupt and termination. A
   file matching those names is never listed or archived, so it never reaches
   the temporary directory; every other readable file is copied, whatever it
@@ -428,7 +432,7 @@ tf_files() {
 # the staged copy, where no symlink exists).
 dir_code() {
   for f in "$1"/*.tf "$1"/*.tf.json "$1"/*.tofu "$1"/*.tofu.json; do
-    if [ -f "$f" ]; then cat "$f"; fi
+    if [ -f "$f" ]; then cat -- "$f"; fi
   done | grep -Ev '^[[:space:]]*(#|//)' || true
 }
 
@@ -440,6 +444,7 @@ dir_code() {
 # scanner takes `"source"` only at module -> name -> source (an array of objects
 # is accepted at the `module` level, the label level or both). A one-line
 # block, several blocks on a line and a compact .tf.json are read in full.
+# A source whose `../` climbs above the copy root is dropped, never clamped.
 # Strings track `${...}` and `%{...}` nesting (nested strings and braces, also
 # over several lines). Known limits: a comment or a heredoc inside a
 # multi-line `${...}` is not recognised, and a `source` that holds an
@@ -592,7 +597,7 @@ local_sources() {
       n = split(ENVIRON["BASE"] "/" $0, p, "/"); k = 0
       for (i = 1; i <= n; i++) {
         if (p[i] == "" || p[i] == ".") continue
-        if (p[i] == "..") { if (k > 0) k--; continue }
+        if (p[i] == "..") { if (k == 0) next; k--; continue }
         s[++k] = p[i]
       }
       out = ""
@@ -604,10 +609,13 @@ local_sources() {
 
 # A root is a directory with Terraform files that has a backend or cloud
 # block, or that no other directory calls as a local module. A provider block
-# alone does not make a root. Reads only the staged copy.
+# alone does not make a root. Reads only the staged copy, in the C locale,
+# so a name that is not valid UTF-8 is handled byte by byte.
 compute_roots() {
   copy_tree
   (
+    LC_ALL=C
+    export LC_ALL
     cd "$tmp/src"
     : >"$tmp/refs"
     : >"$tmp/g1"
@@ -959,6 +967,8 @@ cmd_validate() {
 # queued directory is read only when its physical path is inside the copy.
 tofu_in_closure() {
   (
+    LC_ALL=C
+    export LC_ALL
     cd "$tmp/src" || exit 1
     printf '%s\n' "$1" >"$tmp/tq"
     n=1
@@ -968,7 +978,7 @@ tofu_in_closure() {
       d=$(sed -n "${i}p" "$tmp/tq")
       i=$((i + 1))
       if [ -z "$d" ]; then continue; fi
-      real=$(cd -P "$d" 2>/dev/null && pwd -P) || continue
+      real=$(cd -P -- "$d" 2>/dev/null && pwd -P) || continue
       case $real/ in
         "$src_real"/*) ;;
         *) continue ;;
