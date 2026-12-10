@@ -501,6 +501,15 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
         self.assert_says("`Approved search: <keys>` and `Automatic search: <keys>`")
         self.assert_says("`not run (no auto_approve)`")
         self.assert_says('A search that fails is never "no result"')
+        self.assert_says("Neither search returns a ticket → stop")
+        self.assert_says("No result in either search", says=False)  # read as "if either search is empty"
+
+    def test_a_ticket_key_and_slug_are_safe_in_commands_and_the_branch_shape_is_fixed(self):  # CLOS-468 review
+        # <ISSUE> comes from the Jira result and <slug> from the ticket: both reach branch names, paths and commands.
+        self.assert_says("its key matches `^<KEY>-[0-9]+$`")
+        self.assert_says("1 to 40 characters of `[a-z0-9-]`")
+        # The pull request check and the ledger recognise only the fixer's own branch shape.
+        self.assert_says("whatever `ship_skill` or a branch-naming skill says")
 
     def test_automatic_mode_keeps_only_tickets_whose_where_line_names_the_repository(self):
         # The fixer matches the triage's Where line: the two texts must name the repository the same way.

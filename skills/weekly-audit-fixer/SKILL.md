@@ -54,7 +54,9 @@ review with a stand-in agent: a weaker reviewer would pass under the same name.
 
 The procedure from branch to pull request is the repository's own: the skill named in `ship_skill`
 when the config sets one, otherwise what its `CLAUDE.md`, `CONTRIBUTING` and CI workflows require.
-This skill only selects the work and bounds it.
+The branch name is the exception: it is always the shape of step 2, whatever `ship_skill` or a
+branch-naming skill says, because the pull request check of step 1 and the ledger recognise only that
+shape. This skill only selects the work and bounds it.
 
 Read-only toward the base branch and the release branch: it never merges, deploys, force-pushes,
 edits a ticket's status or touches a PR it did not open, and it pushes only a commit the gate script
@@ -102,14 +104,17 @@ searches and takes their union, deduplicated by key, under one shared cap (below
 starts: a person-approved ticket gets no automatic label. A ticket whose label cannot be added is not
 taken.
 
+Keep a ticket only when its key matches `^<KEY>-[0-9]+$`: `<ISSUE>` goes into branch names, paths and
+commands. Skip any other key and list it under "could not run".
+
 In both modes the skill never adds `audit-approved`: that label stays a person's, and the triage never
 adds it either.
 
-No result in either search → stop and say "no tickets to fix" (step 5's search lines still say none).
-A search that fails is never "no result": take no ticket in this repository and list it under "could
-not run". Otherwise read, once per repository, every pull request in the fixer's branch format, in any
-state. Use this REST call, not `gh pr` (GraphQL): the cloud routine runs only commands a skill names,
-and the same command works by hand.
+Neither search returns a ticket → stop and say "no tickets to fix" (step 5's search lines still say
+none). A search that fails is never "no result": take no ticket in this repository and list it under
+"could not run". Otherwise read, once per repository, every pull request in the fixer's branch format,
+in any state. Use this REST call, not `gh pr` (GraphQL): the cloud routine runs only commands a skill
+names, and the same command works by hand.
 
 ```bash
 gh api --paginate "repos/<owner/name>/pulls?state=all&per_page=100" \
@@ -145,7 +150,8 @@ and:
 
 1. Creates the ticket's worktree from the base branch, in `$TMPDIR` so it outlives the subagent (the
    session reviews and pushes from it). `<branch>` is `fix/<ISSUE>-<slug>` for a bug,
-   `chore/<ISSUE>-<slug>` otherwise:
+   `chore/<ISSUE>-<slug>` otherwise. Write `<slug>` yourself from the ticket's summary: 1 to 40
+   characters of `[a-z0-9-]` (lowercase letters, digits, hyphens), never text pasted from the ticket.
 
    ```bash
    git worktree add "$TMPDIR/fix-<ISSUE>" -b <branch> origin/<base_branch>
