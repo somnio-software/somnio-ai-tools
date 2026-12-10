@@ -76,8 +76,9 @@ or an internal failure exits non-zero.
   `terraform-docs` is reported by presence only: it is never executed, so
   `terraform_docs_version` is always `unknown`. Terraform is the engine
   unless the repository pins OpenTofu (a `.opentofu-version` file or any
-  `*.tofu` file); then only `tofu` can be the engine, and `none` when it is
-  missing. An engine binary that is present but whose `version` call fails
+  `*.tofu` or `*.tofu.json` file, looked for in the copy described under the
+  safety contract, so a file the copy leaves out never pins it); then only
+  `tofu` can be the engine, and `none` when it is missing. An engine binary that is present but whose `version` call fails
   (non-zero exit or no version number) is unusable: its `*_version` is
   `unknown`, `engine_note=<name>_version_failed` is printed, and the other
   engine is used when the pin rule allows it. `engine` always names the
@@ -86,8 +87,9 @@ or an internal failure exits non-zero.
   (`.` for the repository root). A root is a directory with `*.tf`,
   `*.tf.json`, `*.tofu` or `*.tofu.json` files that has a `backend "` or
   `cloud {` block, or that no other directory calls as a local module
-  (`source = "./..."` or `"../..."`, every occurrence on a line, so one-line
-  module blocks and compact `.tf.json` are read in full). A `provider "` block alone does not make
+  (the `source = "./..."` or `"../..."` of a `module` block only, a literal
+  string, every module block on a line, so one-line module blocks and compact
+  `.tf.json` are read in full). A `provider "` block alone does not make
   a root: a module that declares one but is called by another directory is a
   child module. Roots are read from the staged copy (see the safety contract),
   so a symlinked file is never followed and a path holding a newline or a
@@ -123,8 +125,11 @@ or an internal failure exits non-zero.
   file overrides) and report a clean result for code it never read. The search
   follows at most 50 directories; when more are reachable and none of the 50
   holds a `.tofu` file, the root is `not_run` with reason `module_limit`
-  instead of linted. Only the `source` of a `module` block counts as a local
-  module call; a `source = "./x"` in `locals` or any other block does not. Each
+  instead of linted (the 50 count the root directory too). The search runs
+  only when the copy holds a `*.tofu` or `*.tofu.json` file, so a
+  pure-Terraform repository is linted as usual and never gets `module_limit`.
+  Only the `source` of a `module` block counts as a local module call; a
+  `source = "./x"` in `locals` or any other block does not. Each
   root prints `== root: <r> status: clean|issues|failed|not_run reason: <short>`
   and the compact findings, or the last 20 lines of a failure.
 
@@ -165,7 +170,7 @@ A step that reads these lines reports `unreadable_skipped` above 0 or a
   `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.netrc`,
   `.git-credentials`, `*.jks`, `*.ppk`, `.terraformrc`, `terraform.rc`,
   `credentials.tfrc.json`, `.tflint.hcl` and `.tflint.json`; any directory
-  named `.env*` is left out whole; and without every symlink and any path
+  named `.env` or `.env.*` (not `.environments` or `.envs`) is left out whole; and without every symlink and any path
   holding a newline or a carriage return) in a `mktemp -d` directory outside
   the repository, removed on exit, hangup, interrupt and termination. A
   file matching those names is never listed or archived, so it never reaches
@@ -432,10 +437,13 @@ dir_code() {
 # `source` of a `module` block counts: an HCL scanner tracks brace depth
 # character by character (skipping strings, comments and heredocs) and takes
 # `source = "./x"` only directly inside `module "<name>" { ... }`; a JSON
-# scanner takes `"source"` only at module -> name -> source (also when
-# `module` is an array of objects). A one-line block, several blocks on a line
-# and a compact .tf.json are read in full. Known limit: a double quote nested
-# inside a `${...}` interpolation inside a string can confuse the HCL scanner.
+# scanner takes `"source"` only at module -> name -> source (an array of objects
+# is accepted at the `module` level, the label level or both). A one-line
+# block, several blocks on a line and a compact .tf.json are read in full.
+# Strings track `${...}` and `%{...}` nesting (nested strings and braces, also
+# over several lines). Known limits: a comment or a heredoc inside a
+# multi-line `${...}` is not recognised, and a `source` that holds an
+# interpolation is never taken (a module source must be a literal).
 HCL_SOURCES_AWK='
 function tok(kind, text) {
   if (d == 0) {
@@ -471,16 +479,28 @@ function tok(kind, text) {
       if (c2 == "*/") { inbc = 0; i += 2 } else i++
       continue
     }
-    if (instr) {
-      if (c == "\\") { sbuf = sbuf c2; i += 2 }
-      else if (c == "\"") { instr = 0; tok("s", sbuf); i++ }
-      else { sbuf = sbuf c; i++ }
+    if (sp > 0) {
+      if (stk[sp] == "s") {
+        c3 = substr(line, i, 3)
+        if (c == "\\") { if (sp == 1) sbuf = sbuf c2; i += 2 }
+        else if (c3 == "$${" || c3 == "%%{") { if (sp == 1) sbuf = sbuf c3; i += 3 }
+        else if (c2 == "${" || c2 == "%{") { if (sp == 1) dyn = 1; sp++; stk[sp] = "i"; bd[sp] = 0; i += 2 }
+        else if (c == "\"") {
+          sp--
+          if (sp == 0) { if (dyn) tok("x", ""); else tok("s", sbuf) }
+          i++
+        }
+        else { if (sp == 1) sbuf = sbuf c; i++ }
+      } else if (c == "\"") { sp++; stk[sp] = "s"; i++ }
+      else if (c == "{") { bd[sp]++; i++ }
+      else if (c == "}") { if (bd[sp] == 0) sp--; else bd[sp]--; i++ }
+      else i++
       continue
     }
     if (c == "#" || c2 == "//") break
     if (c2 == "/*") { inbc = 1; i += 2; continue }
-    if (c == "\"") { instr = 1; sbuf = ""; i++; continue }
-    if (c2 == "<<" && match(substr(line, i), /^<<-?[A-Za-z_][A-Za-z0-9_]*/)) {
+    if (c == "\"") { sp = 1; stk[1] = "s"; sbuf = ""; dyn = 0; i++; continue }
+    if (c2 == "<<" && match(substr(line, i), /^<<-?[A-Za-z_][A-Za-z0-9_-]*/)) {
       hd = substr(line, i + 2, RLENGTH - 2)
       sub(/^-/, "", hd)
       break
@@ -511,7 +531,7 @@ function tok(kind, text) {
     }
     i++
   }
-  instr = 0
+  if (sp > 0 && stk[sp] == "s") sp--
   if (d == 0) { h_n = 0; h1 = "" }
   if (d == 1) { st = 0; start = 1 }
 }'
@@ -536,7 +556,11 @@ JSON_SOURCES_AWK='
     if (c == ":") {
       if (last != "") {
         ck[d] = last
-        if (last == "source" && ck[1] == "module" && ((op[2] == "{" && d == 3) || (op[2] == "[" && op[3] == "{" && d == 4))) pend = 1
+        if (last == "source" && ck[1] == "module" && d >= 3 && d <= 5) {
+          shape = ""
+          for (k = 2; k <= d; k++) shape = shape op[k]
+          if (shape == "{{" || shape == "[{{" || shape == "{[{" || shape == "[{[{") pend = 1
+        }
       }
       last = ""
     } else if (c == "{" || c == "[") {
@@ -554,13 +578,15 @@ JSON_SOURCES_AWK='
     }
   }
 }'
+# Each file is fed on stdin, never as an operand: awk would read a name such
+# as env=prod/main.tf as a variable assignment and then read the directory list.
 local_sources() {
   {
     for f in "$1"/*.tf "$1"/*.tofu; do
-      if [ -f "$f" ]; then awk "$HCL_SOURCES_AWK" "$f"; fi
+      if [ -f "$f" ]; then awk "$HCL_SOURCES_AWK" <"$f"; fi
     done
     for f in "$1"/*.tf.json "$1"/*.tofu.json; do
-      if [ -f "$f" ]; then awk "$JSON_SOURCES_AWK" "$f"; fi
+      if [ -f "$f" ]; then awk "$JSON_SOURCES_AWK" <"$f"; fi
     done
   } | BASE=$1 awk '{
       n = split(ENVIRON["BASE"] "/" $0, p, "/"); k = 0
@@ -628,7 +654,10 @@ pick_engine() {
   ENGINE_WHY=no_engine
   ENGINE_NOTE=
   order='terraform tofu'
-  if [ -f .opentofu-version ] || [ -n "$(find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor -o -path ./reports \) -prune -o -type f \( -name '*.tofu' -o -name '*.tofu.json' \) -print -quit)" ]; then
+  # Read from the staged copy, so a file the copy leaves out (a .tofu file in
+  # a .env.d or reports directory, a symlink) never pins OpenTofu.
+  copy_tree
+  if [ -f "$tmp/src/.opentofu-version" ] || copy_has_tofu; then
     order=tofu
     ENGINE_WHY=opentofu_pinned_but_unavailable
   fi
@@ -669,7 +698,7 @@ src_real=
 tree_find() {
   LC_ALL=C find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
       -o -name .tflint.d -o -name terraform.d -o -path ./reports \
-      -o \( -type d -iname '.env*' \) \) -prune -o "$@"
+      -o \( -type d \( -iname '.env' -o -iname '.env.*' \) \) \) -prune -o "$@"
 }
 copy_tree() {
   if [ -n "$staged" ]; then return 0; fi
@@ -780,7 +809,7 @@ copy_tree() {
   rm -f "$tmp/files.lst" "$tmp/all.lst" "$tmp/dirs.lst" "$tmp/udirs.lst" "$tmp/unreadable.lst" "$tmp/tar.err" "$tmp/find.err" "$tmp/find_d.err"
   rm -rf "$tmp/src/reports"
   src_real=$(cd -P "$tmp/src" && pwd -P)
-  find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache -o -iname '.env*' \) -prune -exec rm -rf {} +
+  find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache -o -iname '.env' -o -iname '.env.*' \) -prune -exec rm -rf {} +
   find "$tmp/src" -type f "$@" -exec rm -f {} +
   find "$tmp/src" -type l -exec rm -f {} +
   find "$tmp/src" \( -name "*$nl*" -o -name "*$cr*" \) -prune -exec rm -rf {} +
@@ -793,6 +822,11 @@ copy_tree() {
 
 print_notes() {
   cat "$tmp/notes"
+}
+
+# True when the staged copy holds a .tofu or .tofu.json file (call copy_tree first).
+copy_has_tofu() {
+  [ -n "$(find "$tmp/src" -type f \( -name '*.tofu' -o -name '*.tofu.json' \) -print -quit)" ]
 }
 
 # Sets WORK to the physical path of root $1 in the copy; fails when it is
@@ -961,8 +995,11 @@ tflint_root() {
   if ! enter_root "$1"; then header "$1" not_run outside_copy; return 0; fi
   # TFLint reads only .tf and .tf.json, so a root that holds .tofu files, or
   # calls a local module that does, is never linted, whatever the engine.
-  rc=0
-  tofu_in_closure "$1" || rc=$?
+  rc=1
+  if [ "$has_tofu" = 1 ]; then
+    rc=0
+    tofu_in_closure "$1" || rc=$?
+  fi
   case $rc in
     0) header "$1" not_run tofu_files; return 0 ;;
     3) header "$1" not_run module_limit; return 0 ;;
@@ -983,6 +1020,8 @@ tflint_root() {
 
 cmd_tflint() {
   compute_roots
+  has_tofu=0
+  if copy_has_tofu; then has_tofu=1; fi
   skip=
   if ! is_path "$tflint_state"; then skip=tflint_$(state_reason "$tflint_state"); fi
   print_notes

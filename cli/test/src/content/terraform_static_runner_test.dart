@@ -826,6 +826,38 @@ void main() {
         }, skip: skipReason);
       }
 
+      for (final (path, engine) in [
+        ('.env.d/example.tofu', 'terraform'),
+        ('reports/x.tofu', 'terraform'),
+        ('node_modules/x.tofu', 'terraform'),
+        ('.environments/a.tofu', 'tofu'),
+      ]) {
+        test(
+            'a .tofu file at $path ${switch (engine) {
+              'tofu' => 'pins OpenTofu because the copy keeps it',
+              _ => 'does not pin OpenTofu because the copy leaves it out',
+            }}', () {
+          if (engine == 'tofu') sandbox.installStub(sandbox.bin, 'tofu');
+          sandbox.write(path, 'resource "null_resource" "t" {}\n');
+
+          final result = runScript(['tools']);
+
+          expect(_lines(result), contains('engine=$engine'));
+        }, skip: skipReason);
+      }
+
+      test(
+          'fmt runs on terraform when the only .tofu file is left out of the '
+          'copy', () {
+        sandbox.write(
+            '.env.d/example.tofu', 'resource "null_resource" "t" {}\n');
+
+        runScript(['fmt']);
+
+        final fmts = sandbox.calls().where((c) => c.args.first == 'fmt');
+        expect(fmts.map((c) => c.binary), ['terraform']);
+      }, skip: skipReason);
+
       test('reports terraform-docs by path and never executes it', () {
         final docs = sandbox.installStub(sandbox.bin, 'terraform-docs');
 
@@ -1054,10 +1086,10 @@ void main() {
       }
 
       test(
-          'one-line module blocks with two source attributes on one line '
-          'leave both callees out of the roots', () {
+          'several one-line module blocks, each on its own line, leave every '
+          'callee out of the roots', () {
         only({
-          'app/main.tf': 'module "a" { source = "../mods/a" } '
+          'app/main.tf': 'module "a" { source = "../mods/a" }\n'
               'module "b" { source = "../mods/b" }\n'
               'module "c" { source = "../mods/c" }\n',
           'mods/a/main.tf': 'provider "aws" {}\n',
@@ -1126,6 +1158,144 @@ void main() {
           expect(result.stdout, roots);
         }, skip: skipReason);
       }
+
+      const child = {'child/main.tf': 'provider "aws" {}\n'};
+      const callChild = 'module "c" {\n  source = "./child"\n}\n';
+      for (final (name, body, called, roots) in [
+        (
+          'a heredoc whose delimiter holds a hyphen does not swallow the '
+              'module call after it',
+          'resource "x" "y" {\n  t = <<-CONFIG-TEXT\n  text\n  CONFIG-TEXT\n}\n'
+              '$callChild',
+          child,
+          '.\n',
+        ),
+        (
+          'a module call written inside a heredoc body is text, so its '
+              'directory stays a root',
+          'resource "x" "y" {\n  t = <<-CONFIG-TEXT\n  }\n'
+              '  module "x" {\n    source = "./x"\n  }\n'
+              '  resource "a" "b" {\n  CONFIG-TEXT\n}\n',
+          {'x/main.tf': 'provider "aws" {}\n'},
+          '.\nx\n',
+        ),
+        (
+          'a string with a quoted brace inside an interpolation does not '
+              'hide the module call after it',
+          'locals {\n  a = "x\${ "{" }y"\n}\n$callChild',
+          child,
+          '.\n',
+        ),
+        (
+          'a multi-line interpolation with braces and quotes does not hide '
+              'the module call after it',
+          'locals {\n  b = "\${\n    lookup({k=1}, "k")\n  }"\n}\n$callChild',
+          child,
+          '.\n',
+        ),
+        (
+          'a multi-line interpolation inside the module block does not '
+              'hide its source',
+          'module "c" {\n  name = "\${\n    lookup({k=1}, "k")\n  }"\n'
+              '  source = "./child"\n}\n',
+          child,
+          '.\n',
+        ),
+        (
+          'an escaped interpolation opener is plain text and does not hide '
+              'the module call after it',
+          'locals {\n  c = "\$\${ {"\n}\n$callChild',
+          child,
+          '.\n',
+        ),
+        (
+          'a source that holds an interpolation is not taken as a local '
+              'module',
+          'module "c" {\n  source = "./\${var.x}"\n}\n',
+          const <String, String>{},
+          '.\n',
+        ),
+      ]) {
+        test('in HCL $name', () {
+          only({'main.tf': body, ...called});
+
+          final result = runScript(['roots']);
+
+          expect(result.stdout, roots);
+        }, skip: skipReason);
+      }
+
+      test(
+          'tflint reaches a .tofu file in a module called after a heredoc '
+          'whose delimiter holds a hyphen', () {
+        only({
+          'main.tf': 'resource "x" "y" {\n  t = <<-CONFIG-TEXT\n  text\n'
+              '  CONFIG-TEXT\n}\n$callChild',
+          ...child,
+          'child/x.tofu': 'provider "aws" {}\n',
+        });
+
+        final result = runScript(['tflint']);
+
+        expect(
+          _lines(result).where((l) => l.startsWith('== root:')),
+          ['== root: . status: not_run reason: tofu_files'],
+        );
+      }, skip: skipReason);
+
+      for (final (name, json) in [
+        (
+          'module -> name -> array of objects',
+          '{"module":{"child":[{"source":"./child"}]}}\n',
+        ),
+        (
+          'module as an array, then name -> array of objects',
+          '{"module":[{"child":[{"source":"./child"}]}]}\n',
+        ),
+      ]) {
+        test('in .tf.json $name hides the called directory', () {
+          only({
+            'main.tf.json': json,
+            'child/main.tf': 'provider "aws" {}\n',
+          });
+
+          final result = runScript(['roots']);
+
+          expect(result.stdout, '.\n');
+        }, skip: skipReason);
+
+        test('tflint reaches a .tofu file in a module called as $name', () {
+          only({
+            'main.tf.json': json,
+            'child/main.tf': 'provider "aws" {}\n',
+            'child/x.tofu': 'provider "aws" {}\n',
+          });
+
+          final result = runScript(['tflint']);
+
+          expect(
+            _lines(result).where((l) => l.startsWith('== root:')),
+            ['== root: . status: not_run reason: tofu_files'],
+          );
+        }, skip: skipReason);
+      }
+
+      test(
+          'a directory whose name looks like an awk assignment is read as a '
+          'file, so its module call still hides its callee', () {
+        only({
+          'main.tf': 'provider "aws" {}\n',
+          'env=prod/main.tf': 'terraform {\n  backend "s3" {}\n}\n'
+              'module "m" {\n  source = "./child"\n}\n',
+          'env=prod/child/main.tf': 'provider "aws" {}\n',
+          'zz/main.tf': 'module "m" {\n  source = "./child"\n}\n',
+          'zz/child/main.tf': 'provider "aws" {}\n',
+        });
+
+        final result = runScript(['roots']);
+
+        expect(result.stdout, 'env=prod\n.\nzz\n');
+      }, skip: skipReason);
 
       for (final (form, code) in [
         ('hash', '# module "x" { source = "./x" }\n'),
@@ -1254,8 +1424,15 @@ void main() {
       }
 
       // The root plus the chained module directories d1..dN, each calling the
-      // next; the search follows at most 50 directories.
-      Map<String, String> chain(int length, {int? tofuIn}) => {
+      // next; the search follows at most 50 directories, the root included.
+      // [orphanTofu] adds a .tofu file in a directory no module reaches, so the
+      // copy holds one without any chained directory doing so.
+      Map<String, String> chain(
+        int length, {
+        int? tofuIn,
+        bool orphanTofu = false,
+      }) =>
+          {
             'main.tf': 'module "m" {\n  source = "./d1"\n}\n',
             for (var k = 1; k <= length; k++)
               'd$k/main.tf': switch (k < length) {
@@ -1264,20 +1441,54 @@ void main() {
               },
             if (tofuIn != null)
               'd$tofuIn/x.tofu': 'resource "null_resource" "y" {}\n',
+            if (orphanTofu) 'zz/x.tofu': 'resource "null_resource" "y" {}\n',
           };
 
-      for (final (name, length, tofuIn, status) in [
-        ('52 chained modules and no .tofu file', 52, null, 'module_limit'),
-        ('the root and 49 chained modules and no .tofu file', 49, null, null),
-        ('a .tofu file in the 50th directory of 52', 52, 49, 'tofu_files'),
+      for (final (name, length, tofuIn, orphan, status) in [
+        (
+          'a .tofu file past the cap of 52 chained modules',
+          52,
+          52,
+          false,
+          'module_limit',
+        ),
+        (
+          'a .tofu file in the 51st directory (root and 50 modules)',
+          50,
+          50,
+          false,
+          'module_limit',
+        ),
+        (
+          'the 50 directories (root and 49 modules) holding no reachable '
+              '.tofu file',
+          49,
+          null,
+          true,
+          null,
+        ),
+        (
+          '52 chained modules in a pure-Terraform copy',
+          52,
+          null,
+          false,
+          null,
+        ),
+        (
+          'a .tofu file in the 50th directory of 52',
+          52,
+          49,
+          false,
+          'tofu_files',
+        ),
       ]) {
         test('tflint on $name ends as ${status ?? 'a lint'}', () {
-          only(chain(length, tofuIn: tofuIn));
+          only(chain(length, tofuIn: tofuIn, orphanTofu: orphan));
 
           final result = runScript(['tflint']);
 
           final headers =
-              _lines(result).where((l) => l.startsWith('== root:')).toList();
+              _lines(result).where((l) => l.startsWith('== root: . ')).toList();
           switch (status) {
             case final reason?:
               expect(headers, ['== root: . status: not_run reason: $reason']);
@@ -1290,19 +1501,19 @@ void main() {
       }
 
       test(
-          'a module directory named with a literal backslash-n is read '
-          'intact inside the copy, not mangled into a path', () {
+          'a calling directory named with a literal backslash-n keeps its called '
+          'module path intact in the search queue', () {
         only({
-          'main.tf': 'module "m" {\n  source = "./a\\n..\\n.."\n}\n',
-          r'a\n..\n../main.tf': 'resource "null_resource" "x" {}\n',
-          r'a\n..\n../x.tofu': 'resource "null_resource" "y" {}\n',
+          r'a\n..\n../main.tf': 'module "m" {\n  source = "./child"\n}\n',
+          r'a\n..\n../child/main.tf': 'resource "null_resource" "x" {}\n',
+          r'a\n..\n../child/x.tofu': 'resource "null_resource" "y" {}\n',
         });
 
         final result = runScript(['tflint']);
 
         expect(
           _lines(result).where((l) => l.startsWith('== root:')),
-          ['== root: . status: not_run reason: tofu_files'],
+          [r'== root: a\n..\n.. status: not_run reason: tofu_files'],
         );
         expect(lintCalls(), isEmpty);
       }, skip: skipReason);
@@ -1421,9 +1632,12 @@ void main() {
         });
       }, skip: skipReason);
 
-      test('a directory named .env* in any case is left out whole', () {
+      test('a directory named .env or .env.* in any case is left out whole',
+          () {
         sandbox
           ..write('.Env/prod/x', 'secret\n')
+          ..write('.env/x', 'secret\n')
+          ..write('.ENV/x', 'secret\n')
           ..write('.env.d/x', 'secret\n');
 
         runScript(['validate']);
@@ -1437,6 +1651,31 @@ void main() {
           './modules/m/main.tf',
           './envs/dev/main.tf',
         });
+      }, skip: skipReason);
+
+      test(
+          'directories named .environments and .envs are copied and their '
+          'roots found', () {
+        sandbox
+          ..write(
+              '.environments/a/main.tf', 'terraform {\n  backend "s3" {}\n}\n')
+          ..write('.envs/b/main.tf', 'terraform {\n  backend "s3" {}\n}\n');
+
+        final result = runScript(['validate']);
+
+        final files = sandbox
+            .calls()
+            .firstWhere((c) => c.args.first == 'init')
+            .copiedFiles;
+        expect(files,
+            containsAll(['./.environments/a/main.tf', './.envs/b/main.tf']));
+        expect(
+          _lines(result),
+          containsAll([
+            '== root: .environments/a status: ok reason: none',
+            '== root: .envs/b status: ok reason: none',
+          ]),
+        );
       }, skip: skipReason);
 
       test('a file name containing a space is staged', () {
@@ -1644,12 +1883,19 @@ void main() {
         expect(result.stderr, 'symlinks_removed=0\nunreadable_skipped=0\n');
       }, skip: chmodSkip);
 
-      for (final (name, lockedFile, count) in [
-        ('an unreadable directory with two files counts once', false, 1),
+      for (final (name, lockedFile, dirMode, count) in [
+        ('an unreadable directory with two files counts once', false, '000', 1),
+        (
+          'a readable but unsearchable directory with two files counts once',
+          false,
+          '644',
+          1,
+        ),
         (
           'an unreadable directory with two files and an unreadable file in '
               'a readable one count twice',
           true,
+          '000',
           2,
         ),
       ]) {
@@ -1658,15 +1904,15 @@ void main() {
             ..write('locked/a.tf', 'provider "aws" {}\n')
             ..write('locked/b.tf', 'provider "aws" {}\n')
             ..write('envs/dev/c.tf', 'provider "aws" {}\n');
-          final paths = [
-            p.join(sandbox.fixture, 'locked'),
-            if (lockedFile) p.join(sandbox.fixture, 'envs/dev/c.tf'),
-          ];
-          for (final path in paths) {
-            Process.runSync('chmod', ['000', path]);
-          }
+          final modes = {
+            p.join(sandbox.fixture, 'locked'): dirMode,
+            if (lockedFile) p.join(sandbox.fixture, 'envs/dev/c.tf'): '000',
+          };
+          modes.forEach((path, mode) {
+            Process.runSync('chmod', [mode, path]);
+          });
           addTearDown(() {
-            for (final path in paths) {
+            for (final path in modes.keys) {
               Process.runSync('chmod', ['755', path]);
             }
           });
