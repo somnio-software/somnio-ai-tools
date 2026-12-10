@@ -170,7 +170,7 @@ A step that reads these lines reports `unreadable_skipped` above 0 or a
   `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.netrc`,
   `.git-credentials`, `*.jks`, `*.ppk`, `.terraformrc`, `terraform.rc`,
   `credentials.tfrc.json`, `.tflint.hcl` and `.tflint.json`; any directory
-  named `.env` or `.env.*` (not `.environments` or `.envs`) is left out whole; and without every symlink and any path
+  named `.env`, `.env.*`, `.env-*`, `.env_*` or `.envs` (any case; a plain-word name such as `.environments` is copied) is left out whole; and without every symlink and any path
   holding a newline or a carriage return) in a `mktemp -d` directory outside
   the repository, removed on exit, hangup, interrupt and termination. A
   file matching those names is never listed or archived, so it never reaches
@@ -698,7 +698,7 @@ src_real=
 tree_find() {
   LC_ALL=C find . \( -name .git -o -name .terraform -o -name .terragrunt-cache -o -name node_modules -o -name vendor \
       -o -name .tflint.d -o -name terraform.d -o -path ./reports \
-      -o \( -type d \( -iname '.env' -o -iname '.env.*' \) \) \) -prune -o "$@"
+      -o \( -type d \( -iname '.env' -o -iname '.env.*' -o -iname '.env-*' -o -iname '.env_*' -o -iname '.envs' \) \) \) -prune -o "$@"
 }
 copy_tree() {
   if [ -n "$staged" ]; then return 0; fi
@@ -809,7 +809,7 @@ copy_tree() {
   rm -f "$tmp/files.lst" "$tmp/all.lst" "$tmp/dirs.lst" "$tmp/udirs.lst" "$tmp/unreadable.lst" "$tmp/tar.err" "$tmp/find.err" "$tmp/find_d.err"
   rm -rf "$tmp/src/reports"
   src_real=$(cd -P "$tmp/src" && pwd -P)
-  find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache -o -iname '.env' -o -iname '.env.*' \) -prune -exec rm -rf {} +
+  find "$tmp/src" -type d \( -name .terraform -o -name .terragrunt-cache -o -iname '.env' -o -iname '.env.*' -o -iname '.env-*' -o -iname '.env_*' -o -iname '.envs' \) -prune -exec rm -rf {} +
   find "$tmp/src" -type f "$@" -exec rm -f {} +
   find "$tmp/src" -type l -exec rm -f {} +
   find "$tmp/src" \( -name "*$nl*" -o -name "*$cr*" \) -prune -exec rm -rf {} +

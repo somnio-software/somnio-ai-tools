@@ -1653,13 +1653,9 @@ void main() {
         });
       }, skip: skipReason);
 
-      test(
-          'directories named .environments and .envs are copied and their '
-          'roots found', () {
-        sandbox
-          ..write(
-              '.environments/a/main.tf', 'terraform {\n  backend "s3" {}\n}\n')
-          ..write('.envs/b/main.tf', 'terraform {\n  backend "s3" {}\n}\n');
+      test('a directory named .environments is copied and its root found', () {
+        sandbox.write(
+            '.environments/a/main.tf', 'terraform {\n  backend "s3" {}\n}\n');
 
         final result = runScript(['validate']);
 
@@ -1667,16 +1663,39 @@ void main() {
             .calls()
             .firstWhere((c) => c.args.first == 'init')
             .copiedFiles;
-        expect(files,
-            containsAll(['./.environments/a/main.tf', './.envs/b/main.tf']));
+        expect(files, contains('./.environments/a/main.tf'));
         expect(
           _lines(result),
-          containsAll([
-            '== root: .environments/a status: ok reason: none',
-            '== root: .envs/b status: ok reason: none',
-          ]),
+          contains('== root: .environments/a status: ok reason: none'),
         );
       }, skip: skipReason);
+
+      for (final dir in [
+        '.envs/.production/.postgres',
+        '.ENVS',
+        '.env-prod',
+        '.env_local',
+      ]) {
+        test('a directory named $dir is left out of the copy whole', () {
+          sandbox.write('$dir/main.tf', 'terraform {\n  backend "s3" {}\n}\n');
+
+          final result = runScript(['validate']);
+
+          final files = sandbox
+              .calls()
+              .firstWhere((c) => c.args.first == 'init')
+              .copiedFiles;
+          expect(files, {
+            './main.tf',
+            './modules/m/main.tf',
+            './envs/dev/main.tf',
+          });
+          expect(
+            _lines(result).where((l) => l.startsWith('== root: .env')),
+            isEmpty,
+          );
+        }, skip: skipReason);
+      }
 
       test('a file name containing a space is staged', () {
         sandbox
@@ -1868,6 +1887,22 @@ void main() {
         expect(result.stdout, isEmpty);
         expect(result.stderr, 'symlinks_removed=0\nunreadable_skipped=0\n');
       }, skip: skipReason);
+
+      for (final dir in ['.envs', '.ENVS', '.env-prod', '.env_local']) {
+        test(
+            'an unreadable directory named $dir is excluded before reading, '
+            'so it is not counted as skipped', () {
+          sandbox.write('$dir/x', 'secret\n');
+          final locked = p.join(sandbox.fixture, dir);
+          Process.runSync('chmod', ['000', locked]);
+          addTearDown(() => Process.runSync('chmod', ['755', locked]));
+
+          final result = runScript(['roots']);
+
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          expect(result.stderr, 'symlinks_removed=0\nunreadable_skipped=0\n');
+        }, skip: chmodSkip);
+      }
 
       test(
           'an unreadable directory named .env* is excluded before reading, so '
