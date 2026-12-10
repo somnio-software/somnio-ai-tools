@@ -284,15 +284,23 @@ void main() {
   );
 
   // Locales are spelled differently per platform (C.UTF-8 or C.utf8).
+  // A host without a `locale` binary has no usable UTF-8 locale: only the
+  // tests that need one skip.
   final utf8Locale = switch (Platform.isWindows) {
     true => null,
-    false => (Process.runSync('locale', ['-a']).stdout as String)
-        .split('\n')
-        .where(
-          (name) => const {'en_us.utf8', 'c.utf8'}
-              .contains(name.toLowerCase().replaceAll('-', '')),
-        )
-        .firstOrNull,
+    false => () {
+        try {
+          return (Process.runSync('locale', ['-a']).stdout as String)
+              .split('\n')
+              .where(
+                (name) => const {'en_us.utf8', 'c.utf8'}
+                    .contains(name.toLowerCase().replaceAll('-', '')),
+              )
+              .firstOrNull;
+        } on ProcessException {
+          return null;
+        }
+      }(),
   };
 
   // APFS and some other file systems refuse a name that is not valid UTF-8.
@@ -1618,6 +1626,24 @@ void main() {
               });
 
       test(
+          'a .tofu file in a module called as ./- still skips tflint, as a '
+          'directory named - is not read as the previous directory '
+          '(tofu_files)', () {
+        only({
+          'main.tf': 'module "m" {\n  source = "./-"\n}\n',
+          '-/main.tf': 'resource "null_resource" "x" {}\n',
+          '-/main.tofu': 'resource "null_resource" "y" {}\n',
+        });
+
+        final result = runScript(['tflint']);
+
+        expect(
+          _lines(result).where((l) => l.startsWith('== root:')),
+          ['== root: . status: not_run reason: tofu_files'],
+        );
+      }, skip: skipReason);
+
+      test(
           'a source climbing above the repository root calls nothing, so the '
           'in-repo directory of that name stays a root', () {
         only({
@@ -1787,6 +1813,9 @@ void main() {
         '.ENVS',
         '.env-prod',
         '.env_local',
+        '.envs.d',
+        '.ENVS-prod',
+        '.envs_local',
       ]) {
         test('a directory named $dir is left out of the copy whole', () {
           sandbox.write('$dir/main.tf', 'terraform {\n  backend "s3" {}\n}\n');
@@ -2000,7 +2029,15 @@ void main() {
         expect(result.stderr, 'symlinks_removed=0\nunreadable_skipped=0\n');
       }, skip: skipReason);
 
-      for (final dir in ['.envs', '.ENVS', '.env-prod', '.env_local']) {
+      for (final dir in [
+        '.envs',
+        '.ENVS',
+        '.env-prod',
+        '.env_local',
+        '.envs.d',
+        '.ENVS-prod',
+        '.envs_local',
+      ]) {
         test(
             'an unreadable directory named $dir is excluded before reading, '
             'so it is not counted as skipped', () {
@@ -2073,6 +2110,51 @@ void main() {
           );
         }, skip: chmodSkip);
       }
+
+      test(
+          'the post-extraction cleanup removes the secret and cache '
+          'directories and keeps plain-word names', () {
+        final extracted = sandbox.extract(extractionCommand!);
+        expect(extracted.exitCode, 0, reason: '${extracted.stderr}');
+        final cleanup = File(p.join(sandbox.fixture, _scriptPath))
+            .readAsLinesSync()
+            .where(
+              (l) =>
+                  l.startsWith(r'  find "$tmp/src" -type d') &&
+                  l.contains('rm -rf'),
+            )
+            .toList();
+        expect(cleanup, hasLength(1));
+        final work = p.join(sandbox.root, 'cleanup');
+        for (final path in [
+          '.envs.d/secret',
+          '.ENVS-prod/secret',
+          '.envs_local/secret',
+          '.ENV/x',
+          '.env.d/x',
+          '.terraform/x',
+          'modules/.terragrunt-cache/x',
+          '.environments/a/main.tf',
+          '.envsuffix/main.tf',
+        ]) {
+          File(p.join(work, 'src', path)).createSync(recursive: true);
+        }
+
+        final result = Process.runSync(
+          '/bin/sh',
+          ['-c', cleanup.single],
+          environment: {'PATH': '/usr/bin:/bin', 'tmp': work},
+          includeParentEnvironment: false,
+        );
+
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        final left = Directory(p.join(work, 'src'))
+            .listSync(recursive: true)
+            .whereType<File>()
+            .map((f) => p.relative(f.path, from: p.join(work, 'src')))
+            .toSet();
+        expect(left, {'.environments/a/main.tf', '.envsuffix/main.tf'});
+      }, skip: skipReason);
 
       group('tar failures', () {
         // The runner is copied with a `tar` shell function in front of the
