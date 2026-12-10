@@ -18,7 +18,7 @@ import 'package:test/test.dart';
 
 /// Skills using weight family A: no Performance section, has a slot-B
 /// section (Repositories & Data Layer / Data Layer).
-const _groupA = ['flutter', 'python', 'nestjs', 'dotnet'];
+const _groupA = ['flutter', 'python', 'nestjs', 'dotnet', 'terraform'];
 
 /// Skills using weight family B: no slot-B section, has a Performance
 /// section instead.
@@ -218,6 +218,7 @@ void main() {
           const validSlot6 = [
             'Repositories & Data Layer',
             'Data Layer',
+            'Module Interfaces',
             'Testing'
           ];
           expect(
@@ -613,6 +614,28 @@ void main() {
           );
         });
       }
+    });
+  });
+
+  group('terraform health template: security is out of scope', () {
+    final tfLines = lines['terraform']!;
+
+    test('no scorecard row or numbered section is named Security', () {
+      final scorecard = _sectionRange(tfLines, '## 2. At-a-Glance Scorecard');
+      final rows = tfLines
+          .sublist(scorecard.start, scorecard.end)
+          .where((l) => l.trimLeft().startsWith('|'));
+      expect(rows.where((l) => l.contains('Security')), isEmpty,
+          reason: 'terraform scorecard must not score Security');
+      expect(
+        headings['terraform']!.where((h) => h.title.contains('Security')),
+        isEmpty,
+        reason: 'terraform template must not have a Security section',
+      );
+    });
+
+    test('points security work at the security-audit skill', () {
+      expect(content['terraform'], contains('security-audit'));
     });
   });
 

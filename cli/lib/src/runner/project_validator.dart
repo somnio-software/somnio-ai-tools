@@ -46,6 +46,8 @@ class ProjectValidator {
       case 'nextjs':
       case 'nextjs_security':
         return _validateNextjs(cwd);
+      case 'terraform':
+        return _validateTerraform(cwd);
       case 'security':
         return null; // Framework-agnostic, works on any project
       default:
@@ -88,6 +90,52 @@ class ProjectValidator {
           'This does not appear to be a Next.js project.';
     }
     return null;
+  }
+
+  static const _terraformExtensions = [
+    '.tf',
+    '.tf.json',
+    '.tofu',
+    '.tofu.json',
+  ];
+  static const _terraformSkipDirs = {
+    '.git',
+    '.terraform',
+    '.terragrunt-cache',
+    'node_modules',
+    'vendor',
+  };
+  static const _terraformMaxDepth = 5;
+
+  String? _validateTerraform(String cwd) {
+    if (_hasTerraformFile(Directory(cwd), 0)) return null;
+    return 'No Terraform files (*.tf, *.tf.json, *.tofu, *.tofu.json) found '
+        'within '
+        '$_terraformMaxDepth levels of the current directory.\n'
+        'Please run this command from a Terraform repository root.';
+  }
+
+  /// Whether [dir] or a subdirectory up to [_terraformMaxDepth] levels deep
+  /// holds a Terraform/OpenTofu file. Unreadable directories count as empty.
+  bool _hasTerraformFile(Directory dir, int depth) {
+    final List<FileSystemEntity> entries;
+    try {
+      entries = dir.listSync(followLinks: false);
+    } on FileSystemException {
+      return false;
+    }
+    final subdirs = <Directory>[];
+    for (final entry in entries) {
+      final name = p.basename(entry.path);
+      if (entry is File) {
+        if (_terraformExtensions.any(name.endsWith)) return true;
+      } else if (entry is Directory &&
+          depth < _terraformMaxDepth &&
+          !_terraformSkipDirs.contains(name)) {
+        subdirs.add(entry);
+      }
+    }
+    return subdirs.any((d) => _hasTerraformFile(d, depth + 1));
   }
 
   /// Generic validation for technologies added via `somnio add`.

@@ -135,6 +135,19 @@ void main() {
       expect(byShort?.id, 'python_plan');
     });
 
+    test('resolves Terraform aliases to the matching bundle', () {
+      const expected = {
+        'somnio-th': 'terraform_health',
+        'th': 'terraform_health',
+        'somnio-tp': 'terraform_plan',
+        'tp': 'terraform_plan',
+      };
+      for (final entry in expected.entries) {
+        expect(SkillRegistry.findByName(entry.key)?.id, entry.value,
+            reason: 'alias ${entry.key}');
+      }
+    });
+
     test('returns null for an unknown name or alias', () {
       expect(SkillRegistry.findByName('unknown-skill'), isNull);
     });
@@ -193,6 +206,13 @@ void main() {
       expect(bundles.map((b) => b.id),
           containsAll(['python_health', 'python_plan']));
       expect(bundles.every((b) => b.techDisplayName == 'Python'), isTrue);
+    });
+
+    test('returns both Terraform bundles under the terraform prefix', () {
+      final bundles = SkillRegistry.byTechnologies(['Terraform']);
+      expect(bundles.map((b) => b.id),
+          unorderedEquals(['terraform_health', 'terraform_plan']));
+      expect(bundles.map((b) => b.techPrefix).toSet(), {'terraform'});
     });
 
     test('returns empty when no technology matches', () {

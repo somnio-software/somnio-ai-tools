@@ -1,7 +1,7 @@
 # Canonical Health-Audit Report Template
 
-**Status:** authoritative reference · **Applies to:** the seven `skills/<stack>-health-audit/`
-bundles (`flutter`, `react`, `angular`, `angularjs`, `nextjs`, `python`, `nestjs`, `dotnet`) · **Consumed by:** nobody.
+**Status:** authoritative reference · **Applies to:** the nine `skills/<stack>-health-audit/`
+bundles (`flutter`, `react`, `angular`, `angularjs`, `nextjs`, `python`, `nestjs`, `dotnet`, `terraform`) · **Consumed by:** nobody.
 This file is **not** read by the CLI, the runner, or any `references/*.md` rule. It is the single
 written source of truth a skill author copies from when hand-editing a skill's
 `assets/report-template.md`. Analogous in spirit to `agent-rules/rules/<stack>/*.md` being the
@@ -45,7 +45,7 @@ canonical source for adapters.
 Numbering is **relative, not absolute**. Skills without slot B (react/angular/angularjs/nextjs) don't
 compress the count, because they gain a Performance section that flutter/python/nestjs/dotnet don't have —
 every skill lands on exactly **15** numbered sections, but *which* numbered slot Testing/Code
-Quality/Performance sit in differs. What must be identical across all seven is the **order and the
+Quality/Performance sit in differs. What must be identical across all nine is the **order and the
 set** of sections, never the absolute numbers.
 
 Every scored section keeps the same 7-field body shape it has today (verified against
@@ -65,12 +65,13 @@ Which skill uses which slot, and where each lands after Quality Index is removed
 | python | API Design | Data Layer | 7 | 8 | — | 15 |
 | nestjs | API Design | Data Layer | 7 | 8 | — | 15 |
 | dotnet | API Design | Data Layer | 7 | 8 | — | 15 |
+| terraform | State Management | Module Interfaces | 7 | 8 | — | 15 |
 | react | State Management | — (no slot B) | 6 | 7 | 8 | 15 |
 | angular | State Management | — (no slot B) | 6 | 7 | 8 | 15 |
 | angularjs | State Management | — (no slot B) | 6 | 7 | 8 | 15 |
 | nextjs | State Management | — (no slot B) | 6 | 7 | 8 | 15 |
 
-flutter/python/nestjs/dotnet have both slots and no Performance section (weight family **A**).
+flutter/python/nestjs/dotnet/terraform have both slots and no Performance section (weight family **A**).
 react/angular/angularjs/nextjs have only slot A, no slot B, and a Performance section (weight family
 **B** — see [§9](#9-appendix-scoring-methodology)). Both groups still total 15 numbered sections;
 the Performance section fills the numbering gap left by the missing slot B.
@@ -112,6 +113,7 @@ Rules:
   | python | `[FastAPI/Django/Flask]` |
   | nestjs | `[NestJS/Node.js]` |
   | dotnet | `[.NET/ASP.NET Core — Web API/Blazor/Worker Service/Class Library]` |
+  | terraform | `[Terraform/OpenTofu — root/reusable modules]` |
 
 - Exclusions text:
   - **flutter, python, nestjs already have one** — keep the existing line **verbatim**, unchanged.
@@ -121,6 +123,9 @@ Rules:
     whatever each of those two templates already renders, verbatim; do not invent their wording.)
   - **dotnet** renders the same line as nestjs, verbatim:
     `> **Exclusions:** Never recommend CODEOWNERS/SECURITY.md files or deployment-specific workflows.`
+  - **terraform** has its own line: security is not scored by that skill, so the line says where it
+    belongs. Keep it verbatim:
+    ``> **Exclusions:** Never recommend CODEOWNERS/SECURITY.md files. Security (secrets, IAM, misconfigurations, `sensitive`, OIDC) is not scored here: it belongs to `security-audit` (`somnio run sa`), which runs `trivy config` over `.tf`.``
   - **react, angular, angularjs have none today** — add exactly:
     `> **Exclusions:** Never recommend adding new languages/translations, CODEOWNERS/SECURITY.md files, or deployment-specific workflows.`
 
@@ -150,13 +155,19 @@ Rules:
   separate blockquote, not a separate paragraph.
 - Normalise the scoring-legend blockquote to **exactly**
   `> **Scoring:** Strong (85–100) · Fair (70–84) · Weak (0–69)` — en dash (U+2013) inside each
-  range, middle dot (U+00B7) as separator. This is also the angularjs punctuation fix: angularjs
-  today renders this line with plain ASCII hyphens and must be corrected to the same typography as
-  the other five.
+  range, middle dot (U+00B7) as separator. This was also the angularjs punctuation fix: angularjs
+  used to render this line with plain ASCII hyphens; it now matches the other eight.
 - The `[One-sentence interpretation of the Overall Score.]` line is the sentence **absorbed from
   the deleted Quality Index section**. If a skill's old Quality Index ended with a concrete
   interpretation sentence, move that sentence here (adapted to sit under the scorecard); otherwise
   use the bracketed placeholder.
+- A section may show `**Score:** N/A` with its reason (artifact missing or no surface) and then has no
+  label; the Overall Score is renormalised over the included sections and carries a note listing the
+  excluded ones. No script in this repo parses `Score:` lines (`weekly-audit-triage/scripts/report_check.py`
+  checks headings and the `> Run:` line only); the only reader is the `somnio run` format-validation prompt
+  (`cli/lib/src/runner/step_executor.dart:756`), an AI step that reads the shape from the skill's own
+  template, so `N/A` is accepted only where that skill's generator and format-enforcer allow it
+  (nextjs-best-practices, terraform-health-audit and terraform-best-practices do).
 - The label is **`Test Coverage`, never a bare `Coverage`** — `Coverage` is already the AI Harness
   rubric heading in section 11 ([§8](#8-ai-harness--adoption)); a bare label would collide with it.
 
@@ -247,11 +258,11 @@ about it survives, since the rest of it was a byte-for-byte duplicate of the sco
 
 ## 7. Additional Metrics
 
-No coverage bullets, anywhere. flutter currently has three coverage bullets in Additional Metrics
+No coverage bullets, anywhere. flutter used to have three coverage bullets in Additional Metrics
 (`**Coverage %:**`, `**Coverage breakdown by component:**`, `**Overall aggregated coverage %:**`) —
-delete all three; that data now lives solely in the Testing section fields
-([§5](#5-testing-section--canonical-coverage-contract)). The other five skills have no coverage
-bullets there today — leave their existing field lists alone; those lists are legitimately
+they were deleted; that data now lives solely in the Testing section fields
+([§5](#5-testing-section--canonical-coverage-contract)). The other eight skills never had coverage
+bullets there — leave their existing field lists alone; those lists are legitimately
 stack-variable and this task does not touch them.
 
 ---
@@ -288,14 +299,14 @@ New, unnumbered block. Insert between `## 15. Appendix: Evidence Index` and `## 
 This appendix is the **only** report-facing surface where weights may appear anywhere in the
 report. Use your own skill's weight family — **never cross-apply the two families.**
 
-### Weight family A — flutter, python, nestjs, dotnet (no Performance section)
+### Weight family A — flutter, python, nestjs, dotnet, terraform (no Performance section)
 
 | Section | Weight |
 |---------|--------|
 | Tech Stack | 0.18 |
 | Architecture | 0.18 |
 | [State Management \| API Design] | 0.18 |
-| [Repositories & Data Layer \| Data Layer] | 0.10 |
+| [Repositories & Data Layer \| Data Layer \| Module Interfaces] | 0.10 |
 | Testing | 0.10 |
 | Code Quality | 0.10 |
 | Documentation & Operations | 0.03 |
@@ -352,14 +363,14 @@ Note: the shipped templates carry the literal current version stamp (for example
 | C3 | Renumbering demands a full literal `Section N` prose sweep across `references/report-generator.md`, `references/report-format-enforcer.md` and `references/harness-analysis.md` | A missed literal reference makes the rubric validate the wrong section, silently |
 | C4 | Do not touch `harness-analysis.md`'s internal `Section 6` (or similar) references | Those point at sections of that document's own 10-dimension rubric, not at report sections. Only renumber a reference if it unambiguously points at a numbered section of the generated report |
 | C5 | Weight family A and family B stay separate; never cross-apply | They are different formulas for a reason (presence of a Performance section); cross-applying changes every score the skill produces |
-| C6 | Nothing in Dart validates a **generated report** | `cli/test/src/content/report_template_drift_test.dart` validates the seven **templates**, but no code parses a produced report. For the report itself, the format-enforcer pass (`references/report-format-enforcer.md`) is still the only safety net, so its instructions must be exactly right |
+| C6 | Nothing in Dart validates a **generated report** | `cli/test/src/content/report_template_drift_test.dart` validates the nine **templates**, but no code parses a produced report. For the report itself, the format-enforcer pass (`references/report-format-enforcer.md`) is still the only safety net, so its instructions must be exactly right |
 
 
 ---
 
 ## 12. Automated check — the templates are not hand-verified any more
 
-`cli/test/src/content/report_template_drift_test.dart` reads all seven
+`cli/test/src/content/report_template_drift_test.dart` reads all nine
 `skills/<stack>-health-audit/assets/report-template.md` files and fails the build on
 divergence. It enforces the invariants in this document: the 15-section numbering, the canonical
 section-name sequence (tolerating only the documented stack-variable slots), the two trailing
