@@ -425,7 +425,7 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
     @classmethod
     def setUpClass(cls):
         with open(os.path.join(SKILL_DIR, "SKILL.md"), encoding="utf-8") as fh:
-            cls.text = fh.read()
+            cls.text = " ".join(fh.read().split())  # line wrapping cannot break an anchor
 
     def assert_says(self, anchor, says=True):
         self.assertEqual(anchor in self.text, says, f"SKILL.md {'lacks' if says else 'still says'} {anchor!r}")
@@ -477,13 +477,30 @@ class TestSkillText(unittest.TestCase):  # AC-8, AC-9: the steps are instruction
         self.assert_says("gh pr list", says=False)
 
     def test_ticket_text_never_reaches_a_command_and_another_repos_tickets_are_left(self):
-        self.assert_says('-f title="$(git -C "$TMPDIR/fix-<KEY>-n" log -1 --format=%s <sha>)"')
+        self.assert_says('-f title="$(git -C "$TMPDIR/fix-<ISSUE>" log -1 --format=%s <sha>)"')
         self.assert_says("title='", says=False)
         self.assert_says("names this repository, `<owner/name>`")
 
     def test_a_branch_without_a_pull_request_is_skipped(self):
-        self.assert_says('none, but a branch naming its key (`git ls-remote --heads origin "<KEY>-n-*"`) '
+        self.assert_says('none, but a branch naming its key (`git ls-remote --heads origin "<ISSUE>-*"`) '
                          '→ skip the ticket')
+
+    def test_branches_name_the_ticket_key_and_still_match_an_earlier_runs_n(self):  # CLOS-468
+        # <KEY> is the project; a run read the old notation as the whole ticket key plus a literal "-n".
+        self.assert_says("<KEY>" "-n", says=False)  # split, so a grep for the old notation finds nothing
+        self.assert_says("`<ISSUE>` the key of the ticket at hand")
+        self.assert_says("`<branch>` is `fix/<ISSUE>-<slug>` for a bug")
+        self.assert_says("`<type>(<scope>): <ISSUE> <what>`")
+        self.assert_says("starts with `fix/<ISSUE>-` or `chore/<ISSUE>-`")
+        self.assert_says("fix/<ISSUE>-n-<slug> matches too")
+
+    def test_the_fixer_runs_both_searches_itself_and_reports_each(self):  # CLOS-468
+        # A run reused the triage's search and never ran the approved one; its summary did not show it.
+        self.assert_says("Run both yourself, with the JQL below")
+        self.assert_says("neither they nor their results ever stand in for these")
+        self.assert_says("`Approved search: <keys>` and `Automatic search: <keys>`")
+        self.assert_says("`not run (no auto_approve)`")
+        self.assert_says('A search that fails is never "no result"')
 
     def test_automatic_mode_keeps_only_tickets_whose_where_line_names_the_repository(self):
         # The fixer matches the triage's Where line: the two texts must name the repository the same way.

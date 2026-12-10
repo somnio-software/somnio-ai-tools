@@ -1,7 +1,7 @@
 """Tests for scripts/audit_ledger.py, the "Audit pending" section of TL watch.
 
 The literals pinned here belong to other skills: the run label `weekly-audit-run-<DATE>` and the comment
-`Still present in the <DATE> run.` (weekly-audit-triage), and the branch `fix|chore/<KEY>-n-<slug>`
+`Still present in the <DATE> run.` (weekly-audit-triage), and the branch `fix|chore/<ISSUE>-<slug>`
 (weekly-audit-fixer). A change to one of them there must update these tests in the same PR.
 """
 import contextlib
@@ -123,6 +123,10 @@ class TestUnreviewed(Folder):
 
     def test_chore_branch_counts(self):
         self.assertIn("(1)", self.run_prs(pr(11, "chore/WID-1-n-format")))
+
+    def test_a_branch_with_or_without_an_earlier_runs_n_names_the_ticket(self):  # CLOS-468
+        for branch in ("fix/WID-1-remove-lodash", "chore/WID-1-n-format"):
+            self.assertIn(f"(1): #11 https://github.com/{REPO}/pull/11 (WID-1) ", self.run_prs(pr(11, branch)), branch)
 
     def test_age_boundaries(self):
         self.assertIn("(0)", self.run_prs(pr(10, "fix/WID-1-n-x", created="2026-11-24T13:00:00Z")))  # 71 h

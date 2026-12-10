@@ -131,9 +131,9 @@ always present, so a message without it means the block failed.
   `auto_approve`, the fixer takes the tickets created that day itself and labels them
   `audit-auto-approved`, so one listed there was left over its cap or created on an earlier day: it
   waits for a person, whose `audit-approved` makes the next fixer run take it.
-- **Fixer PRs without review**: open, not a draft, its branch `fix/<KEY>-n-…` or `chore/<KEY>-n-…`
-  names an open `audit-approved` or `audit-auto-approved` ticket of the project, created more than 72
-  hours ago, and nobody but its author or a bot has reviewed it. A bot is a login ending in `[bot]` or
+- **Fixer PRs without review**: open, not a draft, its branch `fix/<ISSUE>-…` or `chore/<ISSUE>-…`
+  names an open `audit-approved` or `audit-auto-approved` ticket of the project (`<ISSUE>` the ticket's
+  key), created more than 72 hours ago, and nobody but its author or a bot has reviewed it. A bot is a login ending in `[bot]` or
   one of the script's `BOTS`; any other login counts as a person.
 - **Not seen in the last 2 runs**: open, with an `audit-fp-` label and without `wont-do`. A ticket was
   last seen on the latest of its `weekly-audit-run-<DATE>` labels, its `Still present in the <DATE>
