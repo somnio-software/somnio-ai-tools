@@ -25,12 +25,14 @@ DEFINITIONS:
 - Child (reusable) module: a directory under `modules/` or referenced by a
   local `module` block `source`; declaring a `provider` block does not make it
   a root (it is a provider-placement finding).
-- Root discovery reads every local `source` (`./` or `../`) on a line, so
-  one-line `module` blocks and compact `.tf.json` documents are covered. A
-  source built from a variable or an expression is not visible to it: check the
-  root list against the module calls you read, correct the inventory by hand,
-  and disclose in the report any called module that took one of the 10
-  validate/tflint root slots.
+- Root discovery reads the `source` (`./` or `../`) of `module` blocks only,
+  every block on a line, so one-line `module` blocks and compact `.tf.json`
+  documents are covered; a `source` in `locals` or any other block is ignored,
+  and a module `source` must be a literal. Its HCL reader can still lose a
+  later module call after a comment or a heredoc inside a multi-line `${...}`
+  interpolation: check the root list against the module calls you read, correct
+  the inventory by hand, and disclose in the report any called module that took
+  one of the 10 validate/tflint root slots.
 - Environment layout: directory per environment (`envs/dev`, `envs/prod`),
   Terraform workspaces, or `*.tfvars` per environment.
 

@@ -167,7 +167,7 @@ Rules:
   checks headings and the `> Run:` line only); the only reader is the `somnio run` format-validation prompt
   (`cli/lib/src/runner/step_executor.dart:756`), an AI step that reads the shape from the skill's own
   template, so `N/A` is accepted only where that skill's generator and format-enforcer allow it
-  (nextjs-best-practices and terraform-health-audit do).
+  (nextjs-best-practices, terraform-health-audit and terraform-best-practices do).
 - The label is **`Test Coverage`, never a bare `Coverage`** — `Coverage` is already the AI Harness
   rubric heading in section 11 ([§8](#8-ai-harness--adoption)); a bare label would collide with it.
 
