@@ -1,16 +1,9 @@
 ---
 name: weekly-audit-fixer
-description: >
-  Implements the small fixes of the Monday audits: for every Jira ticket labelled audit-auto-fixable AND
-  audit-approved (and, where the repository's config sets auto_approve, also the audit-auto-fixable
-  tickets created that day, labelling audit-auto-approved those without audit-approved) it opens one
-  branch and one pull request, ready for review, and comments the PR on the ticket. Before anything is
-  pushed, a script checks the diff's size, apps and paths and runs the repository's own checks, and the
-  repository's code-reviewer agent reviews the exact commit. The base branch and verification commands
-  come from the repository's .claude/weekly-audit.json. Works only from Jira, never from Drive. Runs
-  unattended after weekly-audit-triage. Use when someone says "fix the weekly audit tickets" or "run the
-  weekly fixer". Do NOT use it for tickets labelled audit-needs-human, for tickets without audit-approved
-  in a repository without auto_approve, to merge, to deploy, or to bypass a repository's checks.
+description: >-
+  Fix weekly audit tickets: one PR per approved auto-fixable Jira ticket,
+  never merged. Triggers: 'fix the weekly audit tickets', 'run the weekly
+  fixer'.
 ---
 
 # Weekly audit fixer

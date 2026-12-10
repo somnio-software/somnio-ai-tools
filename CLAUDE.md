@@ -33,7 +33,7 @@ There is no build step — Dart runs from source. CI gate is `dart analyze` + `d
 
 ### Version bumps
 
-The version lives in **two** places that must stay in sync: `cli/pubspec.yaml` and `cli/lib/src/version.dart` (`packageVersion`). Update both, and add an entry to `cli/CHANGELOG.md`.
+The version lives in **two** places that must stay in sync: `cli/pubspec.yaml` and `cli/lib/src/version.dart` (`packageVersion`). Update both, and add an entry to `cli/CHANGELOG.md`. An unreleased version gets one bump and one entry, fixes to an unmerged change go into its own PR, and PRs merge in version order — see [Version Management](docs/contributing.md#version-management).
 
 ## CLI architecture (the big picture)
 
@@ -73,6 +73,7 @@ Each `SKILL.md` starts with YAML frontmatter (`name`, `description`, `allowed-to
 
 - **Commits:** every commit written on a branch takes its message from the `git-commit-format` skill (`skills/git-commit-format/SKILL.md`): Conventional Commits title, past-tense bullets, no `Co-Authored-By`, `Signed-off-by` or AI attribution trailers. Merge commits git generates and squash commits, whose message comes from the PR title and body, are outside this rule. **Branches:** `{type}/{TICKET}_{description}`. **PRs:** Conventional Commits title, no AI attribution. (Dedicated `git-branch-format` / `git-pr-format` skills exist for these.)
 - Markdown skills should not invent data — audits are explicitly evidence-based; the same applies when authoring skill instructions.
+- **No real project names — this repository is public.** Never write the name of a real client, product, project or repository (nor its GitHub org/repo path, npm scope, Drive folder, Slack channel, or figures from its runs such as finding counts) in anything committed or posted here: skills, references, docs, `CHANGELOG.md`, tests, fixtures, commit messages, PR titles and bodies, review comments. Use placeholders instead — `example-org/sample-app` (key `sample-app`, npm scope `@sample/`), `example-org/billing-api`, `example-org/mobile-app` — and describe incidents generically ("a project's security audit lost a section"). Jira ticket keys such as `CLOS-472` are fine. Before committing or posting, check the diff for real names; when reviewing a PR, flag any you find.
 - **PR reviews:** everything posted on a pull request — inline comments, review bodies, general comments, approve / request-changes messages — is written in English, whatever language the reviewer or the conversation uses.
 
 <!-- BEGIN SOMNIO RULES — do not edit this block manually -->

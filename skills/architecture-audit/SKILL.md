@@ -1,17 +1,9 @@
 ---
 name: architecture-audit
 description: >-
-  Execute a Modular Architecture Audit against a written standard: module
-  roles, an allowed-dependency matrix, ten rules and five anti-patterns,
-  applied in proportion to the codebase's size (Compact, Standard
-  or Large profile). Maps every module, extracts the import graph with a
-  fixed script (Dart/Flutter, TypeScript/JavaScript and Python; other
-  stacks by hand), inspects composition and navigation, checks which rules
-  tools enforce, and scores four contours out of 100 with a maturity band
-  and a staged remediation plan. Read-only. Use when the user asks to audit a codebase's
-  architecture, modularity, feature boundaries or dependency structure.
-  Triggers on: 'architecture audit', 'modularity audit', 'feature
-  boundaries', 'dependency graph audit', 'module coupling'.
+  Modular architecture audit, read-only. Triggers: 'architecture audit',
+  'modularity audit', 'feature boundaries', 'dependency graph audit',
+  'module coupling'.
 allowed-tools: Read, Grep, Glob, Bash, Write, Agent
 ---
 

@@ -13,12 +13,12 @@
     {
       "name": "web-lint",
       "receipt": true,
-      "expect_cmd": "pnpm --filter @closebook/web lint"
+      "expect_cmd": "pnpm --filter @sample/web lint"
     },
     {
       "name": "mcp-typecheck",
       "receipt": true,
-      "expect_cmd": "pnpm --filter @closebook/mcp typecheck"
+      "expect_cmd": "pnpm --filter @sample/mcp typecheck"
     },
     {
       "name": "unit-tests",

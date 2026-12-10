@@ -118,16 +118,16 @@ reads is one line there.
 {
   "_comment": "Read by the weekly-audit-checks, weekly-audit-triage and weekly-audit-fixer skills of somnio-ai-tools.",
   "version": 1,
-  "repo": "somnio-products/closebook-finance-platform",
+  "repo": "example-org/sample-app",
   "jira_project": "CLOS",
   "base_branch": "develop",
   "drive_folder": "12JvOdKLeA4QAXO9fjjuWRdfGcq9RvMYV",
-  "report_name": "closebook-finance-platform",
+  "report_name": "sample-app",
   "apps": ["apps/api", "apps/web", "apps/mcp"],
   "excluded_paths": ["infra/", "deploy/", ".github/workflows/", "apps/api/prisma/", "apps/api/src/oauth/"],
   "verify": [
     {"name": "build", "run": "pnpm build"},
-    {"name": "web-lint", "run": "pnpm --filter @closebook/web lint"},
+    {"name": "web-lint", "run": "pnpm --filter @sample/web lint"},
     {"name": "unit-tests", "run": "pnpm test"},
     {"name": "dependency-audit", "run": "pnpm check:audit", "when": "dependencies"}
   ],

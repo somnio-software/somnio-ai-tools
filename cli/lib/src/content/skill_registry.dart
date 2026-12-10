@@ -329,14 +329,10 @@ class SkillRegistry {
       name: 'architecture-audit',
       aliases: ['somnio-aa', 'aa'],
       displayName: 'Architecture Audit',
-      description: 'Audit a codebase against a written modular architecture '
-          'standard — module roles, allowed dependencies, feature '
-          'isolation, composition and navigation, and which rules tools '
-          'enforce — in proportion to its size (Compact, '
-          'Standard or Large profile), and return a score out of 100 '
-          'with a maturity band and a staged remediation plan. Measures '
-          'Dart/Flutter, TypeScript/JavaScript and Python import graphs '
-          'with a fixed script.',
+      description:
+          "Modular architecture audit, read-only. Triggers: 'architecture "
+          "audit', 'modularity audit', 'feature boundaries', 'dependency "
+          "graph audit', 'module coupling'.",
       planRelativePath: 'skills/architecture-audit/SKILL.md',
       rulesDirectory: 'skills/architecture-audit/references',
       workflowPath:
@@ -438,11 +434,9 @@ class SkillRegistry {
       name: 'weekly-audit-triage',
       displayName: 'Weekly Audit Triage',
       description:
-          'Turns the Monday audit reports of each repository into Jira '
-          'tasks without duplicating earlier runs (fingerprint labels), one '
-          'task per project per run with children for the small fixes. Each '
-          'repository declares its Jira project, Drive folder and apps in '
-          'its own .claude/weekly-audit.json.',
+          "Weekly audit findings to Jira tasks, no duplicates. Triggers: "
+          "'triage the weekly audit', 'create tasks for this week's "
+          "findings', 'which findings are new'.",
       planRelativePath: 'skills/weekly-audit-triage/SKILL.md',
       assetDirectories: ['skills/weekly-audit-triage/scripts'],
       referencesRelativePath: 'skills/weekly-audit-triage/references',
@@ -452,14 +446,9 @@ class SkillRegistry {
       name: 'weekly-audit-fixer',
       displayName: 'Weekly Audit Fixer',
       description:
-          'Opens one ready-for-review pull request per Jira ticket labelled '
-          'audit-auto-fixable and audit-approved (and also the '
-          "audit-auto-fixable tickets created that day when the repository's "
-          'config sets auto_approve), using the base branch and verification '
-          "commands of the repository's "
-          '.claude/weekly-audit.json. A gate script and the '
-          "repository's code-reviewer agent pass the exact commit before it "
-          'is pushed. Never merges or changes a ticket status.',
+          "Fix weekly audit tickets: one PR per approved auto-fixable Jira "
+          "ticket, never merged. Triggers: 'fix the weekly audit tickets', "
+          "'run the weekly fixer'.",
       planRelativePath: 'skills/weekly-audit-fixer/SKILL.md',
       assetDirectories: ['skills/weekly-audit-fixer/scripts'],
     ),
@@ -467,11 +456,9 @@ class SkillRegistry {
       id: 'weekly_audit_ledger',
       name: 'weekly-audit-ledger',
       displayName: 'Weekly Audit Ledger',
-      description:
-          'Lists what the weekly audits wait on people for: tickets without '
-          'audit-approved or audit-auto-approved, fixer PRs without review, '
-          'and tickets whose '
-          'finding may be gone. Read-only.',
+      description: "Read-only list of what weekly audits wait on people for. "
+          "Triggers: 'what is pending in the audits', 'audit ledger', 'add "
+          "the audit pending section'.",
       planRelativePath: 'skills/weekly-audit-ledger/SKILL.md',
       assetDirectories: ['skills/weekly-audit-ledger/scripts'],
     ),
@@ -480,11 +467,9 @@ class SkillRegistry {
       name: 'dependabot-review',
       displayName: 'Dependabot Review',
       description:
-          'Leaves one comment per open Dependabot pull request with a '
-          'verdict (ready to merge, needs work or block) and its reason: CI '
-          'on the head SHA and, for a major, its breaking changes against '
-          "the repository's usages, peers and module format. Never merges, "
-          'approves or closes, and never sends a Dependabot command.',
+          "Review open Dependabot PRs, never merges or adapts code. Triggers: "
+          "'review the Dependabot PRs', 'is this Dependabot bump safe to merge', "
+          "'which Dependabot PRs are waiting'.",
       planRelativePath: 'skills/dependabot-review/SKILL.md',
       assetDirectories: ['skills/dependabot-review/scripts'],
     ),

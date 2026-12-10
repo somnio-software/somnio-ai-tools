@@ -16,7 +16,7 @@ HEAD = "41d47e3329" + "0" * 30
 OTHER = "4f3efe6cf4" + "1" * 30
 ME = "routine-account"
 
-# Cut from closebook-finance-platform #339 (a single major) on 2026-11-27.
+# Cut from a real Dependabot pull request (a single major) on 2026-11-27.
 SINGLE_339 = """Bumps [typescript](https://github.com/microsoft/TypeScript) from 5.9.3 to 7.0.2.
 <details>
 <summary>Release notes</summary>
@@ -262,13 +262,13 @@ class TestCommandLine(unittest.TestCase):
         self.assertIn("'@dependabot' appears", result.stderr)
 
     def test_pending_without_gh_exits_2(self):
-        result = self.run_script("pending", "somnio-products/closebook-finance-platform")
+        result = self.run_script("pending", "example-org/sample-app")
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, "")
         self.assertIn("nothing may be posted", result.stderr)
 
     def test_pending_needs_owner_and_name(self):
-        result = self.run_script("pending", "closebook")
+        result = self.run_script("pending", "sample")
         self.assertEqual(result.returncode, 2)
 
     def test_usage(self):

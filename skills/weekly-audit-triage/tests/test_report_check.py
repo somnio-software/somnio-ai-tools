@@ -14,11 +14,11 @@ report_check = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(report_check)
 
 DATE = "2026-11-23"
-REPO = "somnio-products/closebook-finance-platform"
-KEY = "closebook-finance-platform"
+REPO = "example-org/sample-app"
+KEY = "sample-app"
 
-# The heading lines and metadata rows of the 2026-11-23 Closebook DORA report (script 3.3.2).
-DORA_2026_11_23 = f"""# DORA Metrics — Closebook
+# The heading lines and metadata rows of a 2026-11-23 DORA report (script 3.3.2).
+DORA_2026_11_23 = f"""# DORA Metrics — Sample App
 
 ## `{REPO}` (web, backend) — deploy_source: merge
 
@@ -55,7 +55,7 @@ Type: web, backend — deploy_source: release
 
 
 def config(window=14, audits=None):
-    """Closebook's config as repo_config.py prints it: D8's audits with their defaults applied."""
+    """The sample config as repo_config.py prints it: D8's audits with their defaults applied."""
     if audits is None:
         audits = [
             {"skill": "security-audit", "path": "."},
@@ -247,7 +247,7 @@ REPO_SHA = "698e2950" + "a" * 32
 AI_REF = "e160a38" + "b" * 33
 
 
-def report(headings, notes=(), title="# Security Audit Report — closebook-finance-platform"):
+def report(headings, notes=(), title="# Security Audit Report — sample-app"):
     """A report with a title, its run notes right under it (D6) and one paragraph per `## ` heading."""
     body = "".join(f"\n## {heading}\n\nText of {heading}.\n" for heading in headings)
     return "\n".join([title, *notes]) + "\n" + body

@@ -195,7 +195,7 @@ class TestApps(unittest.TestCase):  # AC-3
 
 
 class TestPaths(unittest.TestCase):  # AC-4
-    CLOSEBOOK = load_fixture("closebook-weekly-audit.json")["excluded_paths"]
+    SAMPLE = load_fixture("sample-weekly-audit.json")["excluded_paths"]
 
     def test_the_built_ins_exclude_with_an_empty_config(self):
         for path in ("apps/api/prisma/migrations/x/migration.sql", ".github/workflows/ci.yml",
@@ -205,15 +205,15 @@ class TestPaths(unittest.TestCase):  # AC-4
             self.assertIsNotNone(fixer_gates.excluded_by(path, []), path)
 
     def test_config_entries_match_a_file_or_a_directory(self):
-        self.assertEqual(fixer_gates.excluded_by(".claude/RULES.md", self.CLOSEBOOK), ".claude/RULES.md")
-        self.assertEqual(fixer_gates.excluded_by("apps/api/prisma/schema.prisma", self.CLOSEBOOK),
+        self.assertEqual(fixer_gates.excluded_by(".claude/RULES.md", self.SAMPLE), ".claude/RULES.md")
+        self.assertEqual(fixer_gates.excluded_by("apps/api/prisma/schema.prisma", self.SAMPLE),
                          "apps/api/prisma/")
-        self.assertEqual(fixer_gates.excluded_by("apps/mcp/src/auth.ts", self.CLOSEBOOK), "apps/mcp/src/auth.ts")
+        self.assertEqual(fixer_gates.excluded_by("apps/mcp/src/auth.ts", self.SAMPLE), "apps/mcp/src/auth.ts")
 
     def test_near_misses_and_case_are_not_excluded(self):
         for path in ("apps/api/prisma-utils/x.ts", "apps/mcp/src/auth.test.ts", "docs/infra.md",
                      "Infra/main.tf", "src/environment.ts", "docs/keys.md"):
-            self.assertIsNone(fixer_gates.excluded_by(path, self.CLOSEBOOK), path)
+            self.assertIsNone(fixer_gates.excluded_by(path, self.SAMPLE), path)
 
     def test_every_excluded_path_is_named_and_nothing_runs(self):
         repo = Repo(self)
@@ -265,12 +265,12 @@ class TestPaths(unittest.TestCase):  # AC-4
 
 
 class TestReceipts(unittest.TestCase):  # AC-5
-    def test_closebook_develop_passes(self):
+    def test_sample_develop_passes(self):
         must_run, failures, not_checked = fixer_gates.check_receipts(
-            load_fixture("closebook-ship-gate.json"), load_fixture("closebook-weekly-audit.json")["verify"])
+            load_fixture("sample-ship-gate.json"), load_fixture("sample-weekly-audit.json")["verify"])
         self.assertEqual(failures, [])
-        self.assertEqual(must_run, {"pnpm build", "pnpm --filter @closebook/web lint",
-                                    "pnpm --filter @closebook/mcp typecheck", "pnpm test",
+        self.assertEqual(must_run, {"pnpm build", "pnpm --filter @sample/web lint",
+                                    "pnpm --filter @sample/mcp typecheck", "pnpm test",
                                     "pnpm test:int:changed --subset-only"})
         self.assertEqual(not_checked, ["spec"])
 
