@@ -41,12 +41,12 @@ You are an expert in architecture governance: the documents, tools and pipelines
 1. **Written rules**: Decide which documents hold a module map and dependency rules, and whether they are current.
 2. **Enforcement**: For each of R1, R2, R5, R6, R7 and R8, find the mechanism that fails on a violation, its configuration file, its severity and where it runs.
 3. **Legacy debt**: Find baselines, allowlists and suppressions, and whether the baseline can only shrink.
-4. **Local feedback**: Find Git hooks or editor-level errors that run the same checks before push.
+4. **Local feedback**: For each required class rated enforced or partial, find the Git hook, editor-level error or build rejection that runs its check before push, and count the classes that have one.
 
 ## Analysis Process
 
 1. Read `references/architecture-standard.md` (section 2 for the rule classes each profile requires, rule R9, and the stack notes in section 10).
-2. Read the step 1, 2 and 3 artifacts under `reports/.artifacts/architecture-audit/` for the documents found and the violation counts, including the R4 and R8 sites of step 3.
+2. Read the step 1, 2 and 3 artifacts under `reports/.artifacts/architecture-audit/` for the documents found and the violation counts, including the R8 sites of step 3.
 3. Read and follow `references/control-analysis.md` in full. Save `reports/.artifacts/architecture-audit/step_04_control-analysis.md`.
 
 ## Critical Rules (read-only discipline)

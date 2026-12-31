@@ -59,7 +59,7 @@ gap and continue.
 ### Wave 3 - Control (after Wave 2)
 
 Dispatch `agents/control-analyzer.md` and wait for completion. It runs after
-composition because it reads the R4 and R8 violation sites of step 3 to judge
+composition because it reads the R8 violation sites of step 3 to judge
 how existing violations are held. Validate `step_04_control-analysis.md`;
 retry once if it is missing, then log the gap and continue.
 

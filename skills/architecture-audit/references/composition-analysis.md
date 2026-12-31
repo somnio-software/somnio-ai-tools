@@ -52,7 +52,13 @@ export its own registration module, and providers declared next to their
 code conform, as long as the root and tests can replace every dependency a
 feature consumes without editing the feature. Count these **R4 violation
 sites**, each with file and line, in any module other than the composition
-root. The root constructing, reaching, looking up or registering
+root. One site is one (file, reached type) pair of one kind below, however
+many calls the file makes: ten calls of `Foo.instance` in one file are one
+site, the same calls in two files are two, and a file that reaches
+`Foo.instance` and also constructs `BarImpl(` has two. The reached type is
+the class constructed, reached, looked up or registered, or the variable
+for a top-level global. For functions over a hidden module-level instance
+it is that instance, however many of the functions the file calls. The root constructing, reaching, looking up or registering
 implementations is how it selects them, and is never a site.
 - constructing another module's implementation (`SomeRepositoryImpl(` or a
   client constructor called from a feature that does not own it); a

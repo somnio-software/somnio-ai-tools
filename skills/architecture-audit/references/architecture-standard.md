@@ -273,8 +273,19 @@ requires (section 2, among those the module graph can break) MUST be
 checked by a tool that fails CI or a required merge check on a new
 violation.
 
+- A class is the part of its rule the import graph shows: for R1 every
+  edge from a feature to another feature; for R2 the cycles; for R5 any
+  edge into the root; for R6 the deep edges; for R7 every other edge the
+  matrix forbids from a contract, shared, global-service or foundation
+  module, a contract module's edge into a feature included (the audit's
+  graph lists that one under R3); and for R8 the edges against the layers
+  and the packages imported outside their allowed places. What a module holds is not part
+  of a class: product logic or shared widgets in the root, a directory it
+  shares with other modules, and mixed roles in a shared module break R5
+  or R7, but a check that does not look for them has no gap for it.
 - A class counts as enforced when the check covers every handwritten
-  module. Coverage of only some modules counts as half.
+  module; a vendored package is not one, also when the module map lists
+  it. Coverage of only some modules counts as half.
 - Where changes land as plain commits on the trunk, with no pull requests,
   CI that fails on every push to the trunk counts as failing CI. Branch
   protection is not visible from the repository: rate from the workflow
@@ -354,7 +365,9 @@ dependent module.
 
 ## 7. Metrics and thresholds
 
-Every threshold the audit uses is defined here, once. **Healthy** needs no
+Every metric's status is defined here, once; the points a value earns are
+the scoring step's, which may tell apart values of one status (M1 at 1.2
+and at 3 are both Risk, and only the first earns points). **Healthy** needs no
 action; **Watch** should be tracked; **Risk** needs a plan. A metric outside
 its *Applies when* condition is **not applicable**; a metric whose evidence
 is missing is **not measured**, which is never read as Healthy.

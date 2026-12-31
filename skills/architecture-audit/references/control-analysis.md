@@ -43,6 +43,23 @@ The checkable rule classes are **R1** (feature isolation), **R2**
 surface), **R7** (lower roles point down) and **R8** (layering and
 containment).
 
+Judge each class in its graph form (standard R9), here and in section 3:
+- **R1, R5**: the violation kinds `metrics.json` lists under that `rule`;
+- **R7**: the kinds listed under R7, plus `contract->feature`, which it
+  lists under R3;
+- **R2**: the cycles in `cyclesAllEdges`;
+- **R6**: the edges with status `deep` in `data/module_edges.tsv`;
+- **R8**: the layering and containment sites of step 3.
+
+`metrics.json` lists only the kinds that occur today. Rate a check
+against every edge the class forbids, not only those found.
+
+What a module holds is outside every class. A check that stops every
+import of the root enforces R5 even when nothing stops product logic from
+being written in the root, and a non-composition file, a mixed directory or
+a shared module of mixed roles is no existing violation of R5 or R7: C2, S4
+and AP1 judge those.
+
 A class is required when the effective profile lists it (standard
 section 2) and the module graph can break it:
 - R1 with at least two features;
@@ -91,7 +108,8 @@ workflow and job, required or optional; pre-commit or pre-push hook; editor
 only).
 
 Rate each class:
-- **enforced**: a violation anywhere in the handwritten modules fails CI on
+- **enforced**: a violation anywhere in the handwritten modules (as
+  standard R9 counts them) fails CI on
   pull requests or a required merge check. Where changes land as plain
   commits on the trunk with no pull requests (step 2's merge workflow),
   CI that fails on every push to the trunk counts. Branch protection is
@@ -119,10 +137,8 @@ Rate each class:
 ## 3. Existing violations
 
 For each enforced or partial class that has existing violations inside
-the modules its check covers (by the `rule` field of the violation kinds
-in step 2; for R2, which has no violation kind, the cycles in
-`cyclesAllEdges` from step 2; the R4 and R8 sites in step 3), find how the
-check tolerates them. Violations outside the covered modules are a
+the modules its check covers (in the class's graph form, section 2), find
+how the check tolerates them. Violations outside the covered modules are a
 coverage gap, which K2 already scores; list their count, but they are not
 held or tolerated by the check:
 - a **baseline or allowlist** file the check reads (path, entry count);
@@ -158,12 +174,24 @@ covered modules, write "none to hold": K3 is then not applicable.
 
 ## 4. Local feedback
 
-Find whether the enforcing checks also run before code leaves a developer's
-machine: Git hooks (`.githooks/`, `.husky/`, `lefthook.yml`,
-`.pre-commit-config.yaml`), or analyzer and lint rules that the editor
-shows as errors (info and warning severities do not count). A tracked
-hook with a documented install step counts even though its activation
-cannot be seen; record that it is opt-in. Record the hook or rule and the command it runs.
+For each **required** class rated enforced or partial, find whether a check
+that earns it that rating also runs before code leaves a developer's
+machine: in a Git hook (`.githooks/`, `.husky/`, `lefthook.yml`,
+`.pre-commit-config.yaml`) that stops the commit or push on a violation, or
+as an analyzer or lint rule that the editor shows as an error (info and
+warning severities do not count). A build that rejects the
+violating import (an undeclared dependency, an inaccessible declaration,
+an import cycle) counts as well: it fails on the developer's machine. The local run
+may be narrower than the one in CI (staged files, one package), as long as
+it applies the same rule; K2 already scores coverage. A tracked hook with a documented install
+step counts even though its activation cannot be seen; record that it is
+opt-in. Record the hook, rule or build and the command it runs.
+
+Then count the classes that have such a check; K4 scores that count. One
+check that covers several classes counts once for each. A class that is not
+required, or that is rated warn-only or no, does not count, whatever runs
+locally; and a hook that runs other checks (formatting, unit tests) counts
+for no class.
 
 ## ARTIFACT SAVE (mandatory)
 
@@ -176,7 +204,10 @@ Write `reports/.artifacts/architecture-audit/step_04_control-analysis.md`:
   no), mechanism, configuring file, modules covered, where it runs.
 - **Existing violations**: per enforced class, baseline path and size,
   ratchet behaviour, source suppressions; or "none to hold".
-- **Local feedback**: hook or editor check, and what it runs.
+- **Local feedback**: one line per required class rated enforced or partial:
+  the hook, editor check or build that runs its check locally and the
+  command, or "none"; then the count of classes that have one, out of the classes
+  required.
 
 If the runner gave you a different artifact path for this step, write the
 artifact there instead.
