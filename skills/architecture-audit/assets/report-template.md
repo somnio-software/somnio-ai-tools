@@ -112,6 +112,8 @@ _(One row per metric M1-M10 of the standard's section 7; a criterion spans sever
 
 **Profile inputs:** [N] handwritten lines, [N] features - **Drivers:** [each driver and the code it concerns, or "none"]
 
+**Brand builds:** [each build with its path, "listed, not audited" where outside the source roots] _(white-label applications only; omit otherwise)_
+
 | Module | Role | Physical | Lines | Notes |
 |--------|------|----------|-------|-------|
 | [name] | [role] | [yes/no] | [N] | [mixed roles, fan-in/fan-out, or blank] |

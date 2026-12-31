@@ -157,7 +157,11 @@ a cycle over every edge (`largestCycleAllEdges` above 0) violates R2, one
 through a forbidden edge included (edges into the root are left out, as R2
 says); with fewer, R2 is Not applicable. A stateless product rule in the
 root, or in a module only the root imports (step 3 lists them), violates R5 even when C2 has 0 sites: cite it and
-say it costs no points. When no rule class is required,
+say it costs no points. Brand hits outside the root (step 3, white-label
+builds only) break R4's SHOULD clause: R4 is Partial when none of its MUST
+clauses is broken, Violated when one is, and the hits themselves cost no
+points in either case; a site C1 or C2 counts for another reason still
+counts. When no rule class is required,
 R9 is Not applicable; say which class becomes required first (R1 with a
 second feature, R2 with a third module).
 

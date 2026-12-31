@@ -293,6 +293,11 @@ violation however they are constructed or reached: they return nothing
 the caller depends on. Static state that only tests or a debug build can
 change makes no singleton. A shared instance of a vendor package falls
 under R8, not here.
+In an application built under several brands (white-label), what differs
+from brand to brand (name, colours, assets, addresses, keys, which
+features are on) SHOULD come from the root of each build: no module but
+the root, and the shared modules only the root imports, names a brand or
+branches on which brand it runs in.
 
 **R5. The composition root holds composition only.** The root MUST NOT hold
 product logic (state kept outside a widget, its own access to stored or
@@ -302,7 +307,8 @@ for other modules, and no module outside the root may depend on it. What
 features need from the root moves to a contract, shared or foundation
 module. App-wide configuration that only the root uses to start the
 application (the theme or shell it hands the framework, environment and
-startup setup) is composition, and so are adapters between modules,
+startup setup) is composition, and so are the brand values of a
+white-label application (R4), adapters between modules,
 route guards that only ask another module for the answer,
 development-only code and technical screens (an
 unknown-route page, an environment badge); step 3 of the audit gives the

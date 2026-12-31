@@ -253,6 +253,17 @@ evidence:
   package without `publish_to: none`, a `package.json` without
   `"private": true` and with a publish configuration).
 
+White-label builds: when the application is built under several brands,
+list each brand's build (its entry point, flavour or wrapper package, with
+the path) and the identifiers the code uses for the brands (flavour names,
+enum values, application IDs, brand names). A wrapper outside the source
+roots is listed and not audited: it gets no row in the module map. An
+entry point inside them is a root file like any other. One build that
+picks its brand at run time counts too: list the brands and the file
+that picks. With one brand,
+record "none"; environments of one app are not brands. Step 3 searches
+for the identifiers.
+
 Profile override: if the operator stated a profile for this audit, record
 it with the stated reason; otherwise record "none". Step 2 passes it to the
 script.
@@ -283,6 +294,8 @@ Write, under `reports/.artifacts/architecture-audit/`:
   - **Framework-placed files**: each `--fixed-location` glob with its
     reason, or "none";
   - **Drivers** (D1, D3, D4) with the code each concerns and the evidence;
+  - **White-label builds**: each brand's build with its path, and the
+    brand identifiers, or "none";
   - **Profile override**: "none", or the profile and the reason;
   - **Assumptions** you had to make, each stated plainly.
 

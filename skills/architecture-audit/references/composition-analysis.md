@@ -110,6 +110,20 @@ One act counts under the first kind that fits: a provider that constructs
 If there is no injection mechanism at all and features construct their own
 collaborators, say so: C1 scores that as 0.
 
+**White-label** (only when step 1 lists builds of several brands): search
+the handwritten files of every module except the root and those in
+`rootOnlyImported` once for the brand identifiers step 1 recorded (`grep -rni`). A **brand hit** is code that
+names a brand or branches on which one it runs in: a literal, an enum
+value, a condition, an asset path, an application ID in a literal. Not
+hits: comments, import paths and the names of source packages, a class or file name that only carries the name as a
+prefix, a word that merely contains the identifier, and a type that
+declares what a brand can set without naming one. Record
+each hit with file and line, or "none". Hits are checked and not scored:
+naming a brand adds no site to C1, C2 or any other check, and removes
+none. Code that is a site for another reason stays one:
+`BrandConfig.instance.brand == Brand.acme` in a feature is a C1 site for
+the singleton it reaches, and a brand hit too. Hits alone make R4 Partial.
+
 ## 2. Composition root contents (R5, AP2)
 
 For every `root` row in `data/module_map.tsv`:
@@ -198,6 +212,11 @@ Judge a file by what its code does, never by its name or directory.
   hooks, logging and SDK options it installs, with the state inside them, and the theme and title the
   root hands the framework. Code the root calls later is not start-up. This
   is for C2 only: what AP2 calls wiring is defined above.
+- **Brand values** (white-label builds only): the values of a brand (name,
+  colours, asset paths, addresses, keys, which features are on) that the
+  root declares or picks for the build and hands to other modules,
+  whenever it does so. They meet no test, and picking them by brand is no
+  product rule. Any other text, state or widget is judged as usual.
 - **Adapters**: a class or function, an inline callback included, that
   implements an interface or fills a callback declared in another module
   of the repository, when it only calls other modules and converts between
@@ -439,7 +458,8 @@ count I5 scores.
 
 Write `reports/.artifacts/architecture-audit/step_03_composition-analysis.md`:
 - **Implementation selection**: mechanism, R4 violation sites by kind
-  (count and examples), or "no injection mechanism".
+  (count and examples), or "no injection mechanism"; the brand hits
+  outside the root, "none", or "not white-label".
 - **Composition root**: files and sizes, each wiring file with the
   `file:line` of one wiring act, each root file over 500 lines that is not
   a wiring file, largest wiring file, the most features one wiring file
