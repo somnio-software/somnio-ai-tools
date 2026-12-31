@@ -39,7 +39,7 @@ You are an expert in application composition: dependency injection, composition 
 ## Core Responsibilities
 
 1. **Implementation selection**: Find how dependencies are constructed and count the R4 violation sites: cross-module construction, static singletons, implementation lookups that bypass a bound interface, foreign registrations.
-2. **Composition root**: Size it, count its registrations, and find code in it that is not composition.
+2. **Composition root**: Size it, count its registrations, find the files that are not composition by the five tests of `references/composition-analysis.md`, and list product rules without state apart from them (no points).
 3. **Routes and navigation**: Find where routes are assembled, and which feature-to-feature edges exist only to navigate.
 4. **Layering and containment**: Find presentation, state and data edges that skip or reverse layers, and vendor or platform imports outside the composition root, foundation, global-service implementations and data layers.
 

@@ -274,29 +274,45 @@ root to include, and framework-native injection that declares providers
 next to their code conforms when the root and tests can override them. Every
 dependency a feature consumes MUST be replaceable by the root and by tests
 without editing the feature. Violations, by any module other than the
-root: constructing another module's implementation (a default the root
-or a test can replace, such as an optional constructor parameter, is not
-one); reaching a static
-singleton of another module; looking up another module's implementation
-type where the root binds an interface for it; registering another
-module's bindings; and a feature assembling another feature's routes. A
+root: constructing another module's implementation (its repository,
+service, client, use case or state holder; a default the root or a test
+can replace, such as an optional constructor parameter, is not one);
+reaching a static singleton of another module, also by using a mixin or
+base class that reaches one; looking up another module's implementation
+type where the root binds an interface for it; writing the creation or
+registration of another module's service, repository or state holder
+(placing what its owner exports for this conforms); and a feature assembling another feature's routes. A
 locator or scope that the root configures (a service locator such as
 get_it, `provider`'s `context.read`, Riverpod's `ref`) is not a static
 singleton: looking up what the root binds through it conforms, whether
 that is an interface or a class the root constructs, because the root and
-tests still choose the instance.
+tests still choose the instance. Passing such an instance on, or providing
+it again in a scope of the module's own, conforms for the same reason. A
+logger, and a UI-kit helper that only shows or draws something, are no
+violation however they are constructed or reached: they return nothing
+the caller depends on. Static state that only tests or a debug build can
+change makes no singleton. A shared instance of a vendor package falls
+under R8, not here.
 
 **R5. The composition root holds composition only.** The root MUST NOT hold
-product logic, or shared widgets, localisation, assets or services meant
+product logic (state kept outside a widget, its own access to stored or
+remote data, product types, product rules), product text of its own, or
+shared widgets, localisation, assets or services meant
 for other modules, and no module outside the root may depend on it. What
 features need from the root moves to a contract, shared or foundation
 module. App-wide configuration that only the root uses to start the
 application (the theme or shell it hands the framework, environment and
-startup setup) is composition. The root's handwritten files and other
+startup setup) is composition, and so are adapters between modules,
+route guards that only ask another module for the answer,
+development-only code and technical screens (an
+unknown-route page, an environment badge); step 3 of the audit gives the
+tests for each. A product rule that keeps no state breaks this rule and
+is reported, but costs no points. The root's handwritten files and other
 modules' handwritten files MUST NOT share a directory: in a directory that
 directly holds both, the files on its smaller side (the other modules'
 files on a tie) are violations, and a shared module only the root imports
-holds no product logic. Where a module's own directory sits (beside the
+holds nothing the root itself may not hold, except implementations of
+interfaces other modules declare, with the code only they use. Where a module's own directory sits (beside the
 root's under one parent, around them, or inside one of them) is no
 violation by itself. Generated files, package markers and index files
 that only mark or re-export, and files whose place the framework fixes
@@ -316,11 +332,18 @@ mix roles (UI kit, platform services and domain logic in one place).
 **R8. Layers point inward and contain the outside world.** Inside a feature,
 presentation depends on state, state on domain or repositories,
 repositories on data sources and clients, never the reverse, and
-presentation does not reach data sources or clients directly. Vendor SDKs,
-HTTP clients and platform APIs (reached directly or through a barrel or
-file that re-exports them) are imported only by the composition root
-(to initialise and bind them), foundation modules, global-service
-implementations, or a data layer (a feature's own, or a shared-domain
+presentation, state and domain do not reach data sources or clients
+directly. A key-value store is such a client, also behind an interface
+the root binds. Domain is the feature's entities, value types, interfaces
+and use cases; helpers and mappers that only presentation or state files
+use, adapters and platform wrappers aside, belong to state; its other
+code is the data layer. A feature's barrels, route groups and registration files have
+no layer. An import is judged by the names it uses, not by the file that
+declares them. Vendor SDKs, HTTP clients and platform APIs
+(imported directly, or used through a file that re-exports them) are
+reached only by the composition root (to initialise and bind them),
+foundation modules, the implementation of a global-service module (not
+its widgets), or a data layer (a feature's own, or a shared-domain
 module of repositories or adapters). A **vendor
 SDK** is a client for an external service: a backend, authentication,
 analytics, crash reporting, payments, storage or push messaging. A

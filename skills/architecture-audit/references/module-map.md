@@ -192,7 +192,7 @@ Rules for the map:
   standard section 3 gives a module with code of two roles and record it
   as **mixed** with the roles it
   holds, except a unit that holds composition: map it to the root, and
-  step 3 counts its other code as non-composition (R5). Splitting by file
+  step 3 judges its other code by its C2 tests (R5). Splitting by file
   does not take code out of the root's directory: when a directory
   directly holds files of the root and of other modules, C2 counts the
   smaller side (step 2 lists them), so record such a split with its

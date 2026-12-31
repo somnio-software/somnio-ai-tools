@@ -135,7 +135,9 @@ Composition, Control. Each block has:
 - a table with one row per check of that contour: check ID and name,
   `[awarded]/[max]`, `N/A` with its condition, or `0/[max] Not measured`,
   and the evidence in one line (metric value or `file:line`);
-- **Findings**: bullets on what the evidence shows, citing files.
+- **Findings**: bullets on what the evidence shows, citing files. In the
+  Composition block, list each product rule without state that step 3
+  found in the root, or in a module only the root imports, and say that it costs no points.
 
 ### Section 4 - Quality Criteria Reading
 

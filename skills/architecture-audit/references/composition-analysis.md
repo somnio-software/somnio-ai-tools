@@ -52,28 +52,60 @@ export its own registration module, and providers declared next to their
 code conform, as long as the root and tests can replace every dependency a
 feature consumes without editing the feature. Count these **R4 violation
 sites**, each with file and line, in any module other than the composition
-root. One site is one (file, reached type) pair of one kind below, however
-many calls the file makes: ten calls of `Foo.instance` in one file are one
-site, the same calls in two files are two, and a file that reaches
-`Foo.instance` and also constructs `BarImpl(` has two. The reached type is
-the class constructed, reached, looked up or registered, or the variable
-for a top-level global. For functions over a hidden module-level instance
-it is that instance, however many of the functions the file calls. The root constructing, reaching, looking up or registering
-implementations is how it selects them, and is never a site.
-- constructing another module's implementation (`SomeRepositoryImpl(` or a
-  client constructor called from a feature that does not own it); a
-  default value the root or a test can replace (an optional constructor
-  parameter) is not a site;
+root: the root constructing, reaching, looking up or registering
+implementations is how it selects them. "Another module" is a module of
+this repository; a shared instance of a vendor package or plugin is judged
+by containment (section 5), not here. One site is one (file, reached type)
+pair of one kind below, however many calls the file makes: ten calls of
+`Foo.instance` in one file are one site, the same calls in two files are
+two, and a file that reaches `Foo.instance` and also constructs `BarImpl(`
+has two. The reached type is the class constructed, reached, looked up or
+registered, the variable for a top-level global, or the hidden instance
+behind static or module-level functions, however many of them the file
+calls.
+- constructing another module's implementation: its repository, service,
+  client, use case or state holder. A stateless value, codec or helper, a
+  helper that takes all it needs as arguments, and a default the root or a
+  test can replace (an optional constructor parameter) are not sites;
 - reaching another module's static singleton: `Foo.instance`,
   `Foo.shared`, a factory that returns one shared instance, static methods
-  over a hidden static instance (`Foo.show(...)`), or a top-level mutable
-  global. Static helpers that hold no state are not singletons. The
-  locator itself (`GetIt.I`, `GetIt.instance`) is not one, and neither is
-  a singleton of the framework or platform (`WidgetsBinding.instance`);
+  over a hidden static instance (`Foo.track(...)`), or a top-level mutable
+  global. Static code that holds no state, or whose state only tests or a
+  debug build can change (a frozen clock, a flag override), is not a
+  singleton. The locator itself (`GetIt.I`, `GetIt.instance`) is not one,
+  and neither is a singleton of the framework or platform
+  (`WidgetsBinding.instance`). A class that uses a **mixin or base class**
+  which reaches such a singleton, itself or through what it extends, is a
+  site in the file of that class, with the singleton as the reached type,
+  unless the singleton is its own module's: the mixin must not hide it. The
+  file of the mixin is one too when the singleton belongs to another module
+  than the mixin's;
 - looking up another module's implementation type where the root binds
   an interface for it;
-- registering another module's bindings: providing, again and in its own
-  scope, an instance another module owns.
+- registering another module's bindings: itself writing the creation or
+  registration of a service, repository or state holder that another
+  module implements. Not sites: placing what the owner exports for this (a
+  provider widget, a registration module, a factory that builds a new
+  object), because the owner still builds it; a module's own
+  implementation of an interface another module declares; and passing on,
+  or providing again (`BlocProvider.value`, `RepositoryProvider.value`), an
+  instance read from a scope the root mounts or configures.
+
+Two kinds of code are never a site, whether constructed, looked up or
+reached by a static call, an extension method, a wrapper or a mixin,
+because they return nothing the caller depends on:
+- a **logger**: it only records messages for developers, also when it
+  forwards them to a crash reporter. An analytics or crash-reporting client
+  itself is not a logger;
+- a **UI-kit helper that only shows or draws something** (a toast, an
+  overlay, an image with its cache), also when it keeps hidden static
+  state.
+
+A static holder of user data, a session, settings or a clock that
+production code sets stays a site.
+
+One act counts under the first kind that fits: a provider that constructs
+`BarImpl(` is one site, the construction, and not a registration as well.
 
 If there is no injection mechanism at all and features construct their own
 collaborators, say so: C1 scores that as 0.
@@ -107,12 +139,14 @@ For every `root` row in `data/module_map.tsv`:
   count toward it. Generated wiring
   (injectable's `*.config.dart` and the like) is left out: its
   registrations are declared next to the code they bind.
-- List each **non-composition file** inside the root: product logic, or
-  shared widgets, localisation, assets or services meant for other
-  modules. Configuration only the root uses to start the application (the
-  theme or shell it hands the framework, environment and startup setup) is
-  composition, not a site. A unit holding composition and other code that
-  step 1 mapped to the root is a site.
+- List each **non-composition file** inside the root: every handwritten
+  file that meets one of the tests in "Composition or site?" below, with
+  the line and the lowest-numbered test it meets. A unit
+  holding composition and other code, which step 1 mapped to the root, is
+  judged by the same tests.
+- List each **product rule without state** in the root, or in a module
+  only the root imports, with file and line, apart from the sites (same
+  section): it is a finding that costs no points.
 - **Mixed directories**: take `rootMixedDirectories` from `metrics.json`.
   Each directory that directly holds handwritten files of the root and of
   other modules mixes them, and its smaller side (`siteFiles`) is the site
@@ -130,12 +164,15 @@ For every `root` row in `data/module_map.tsv`:
   either change (the other modules' side on a tie), say so, and use the
   recount from here on.
 - **Imported only by the root**: for each module in `rootOnlyImported`,
-  judge each file as a root file is judged. A file holding product logic
-  is a site: it is the root's product logic under another label. Not
-  sites: composition content (a theme or shell only the root uses), an
-  implementation of an interface declared in another module that the root
-  binds, and every file of a module a root file re-exports to other
-  modules (its importers are imports of the root already).
+  judge each file by the same tests. A file that meets one is a site: it
+  is the root's own code under another label. Not sites: composition
+  content (a theme or shell only the root uses); an implementation of an
+  interface declared in another module that the root binds, with the
+  files of its module that only such implementations use (data sources,
+  clients, transport models, mappers), here also when they keep state or
+  reach stored or remote data; and every file of a module a root file
+  re-exports to other modules (its importers are imports of the root
+  already).
 - Count the **imports of the root from outside it**: one per importing
   file and imported root file. `rootImports.sitesOutsideMixedDirectories`
   already leaves out importing files in `siteFiles`; also leave out those
@@ -150,6 +187,99 @@ each file once (a file in two of these sets counts once), + imports of
 the root from outside it. Where the code sits counts here; what a shared,
 global-service, foundation or contract module holds is judged under AP1,
 wherever it sits.
+
+### Composition or site?
+
+Judge a file by what its code does, never by its name or directory.
+
+**Set aside first.** This code is composition, whatever the tests say:
+- **Start-up code**: code that runs up to and including the first `runApp`
+  (in other stacks the first render call, or the server's first listen), the observers, error
+  hooks, logging and SDK options it installs, with the state inside them, and the theme and title the
+  root hands the framework. Code the root calls later is not start-up. This
+  is for C2 only: what AP2 calls wiring is defined above.
+- **Adapters**: a class or function, an inline callback included, that
+  implements an interface or fills a callback declared in another module
+  of the repository, when it only calls other modules and converts between
+  their types. One that picks a text to show stays an adapter; one that
+  keeps state (test 1) or reaches data itself (test 2) is not one. A
+  callback the framework or a library declares (a listener, a builder)
+  makes no adapter. A widget that fills a slot is an adapter only when it
+  draws no text of its own; otherwise test 3 judges it.
+- **Development code**: code only a debug or development build reaches.
+  Cite the guard in the code that keeps it out of a release, or the build
+  configuration that shows no release uses its entry point; a name, a
+  comment or a directory is not a guard. One line a release can reach that
+  meets a test makes the file a site.
+
+The file is a **site** when the rest of it does any of these:
+1. **Keeps state outside a widget**: it declares a class, or a top-level or
+   static variable, whose value changes after construction. State in a
+   widget's own `State` (or the framework's equivalent) is not this, but a
+   static or top-level value that changes is, also when it is declared
+   beside the `State` or in a mixin on it. Not counted: an instance
+   assigned once, unless it is itself a holder of changing values (a
+   notifier, a state provider, a store, a subject, a collection that is
+   added to); a subscription, timer or controller kept only to cancel or
+   dispose it; the router and its keys; the service locator or injection
+   container the root configures; a private flag that only says a
+   call is in flight or must be followed by another; a notifier that only
+   makes the router run its redirects again.
+2. **Reaches stored or remote data itself**: it reads or writes a stored
+   value by its key, reads or writes a file, queries a database, or sends
+   or fetches data through an HTTP or vendor client (an analytics event or
+   a push token included), also in a callback the root hands to another
+   object. Not this: constructing or opening a client, box
+   or database that it only binds or hands on, also in a lazy factory;
+   receiving a push message or a link; calling a repository or service
+   another module offers.
+3. **Shows product text**: it chooses a text the user sees, literal or
+   localised, whether its own widget draws it or it hands the string to
+   another module's toast or dialog. A text it receives and only passes
+   on (a push payload) is not chosen. A shell, slot, theme, scope or overlay
+   that only places widgets other modules declare is not this, and neither
+   is a **technical screen** (below).
+4. **Declares a product type**: an entity, value, event or enum about the
+   product that another file uses. Configuration and environment types and
+   route classes are not product types.
+5. **Serves other modules**: it declares a shared widget, localisation,
+   asset or service that modules outside the root use.
+
+A file that meets none is composition: a list of routes, a table from links
+to routes, per-environment values and timeouts, and a guard or redirect
+that only reads a ready answer another module offers (signed in, onboarding
+done, a flag) and returns "allow" or a destination. A guard that compares
+product values itself (a role, a plan, an amount) meets no test either, but
+its condition is a product rule (below).
+
+A **technical screen** is a page, dialog, banner, cover or badge about the
+application itself, not about the product. All three hold for it:
+- what brings it up is a tester or one of these conditions, and the list is
+  closed: an address with no route, a failed start, an uncaught error, no
+  network connection, a service that is down or under maintenance, code or
+  the application still loading, an unsafe or unsupported device or
+  version, the screen being captured or the app sent to the background, the
+  build or environment it runs in;
+- its text states that condition or shows diagnostics (build, environment,
+  logs), and names nothing of the product but the application;
+- it reads no product data, and its only actions, if any, are technical:
+  retry, close, return to the start, open the system settings or the app
+  store, copy or send diagnostics. Logging out is not technical.
+
+So a 404 page, a placeholder on an unsafe device, a cover over a captured
+screen and an environment badge are technical screens. A welcome, sign-in,
+home, about, consent, offer or empty-list screen is not, and neither is a
+404 page that offers products or a navigation bar whose labels the root
+writes: each stays a site. Only test 3 is waived: a technical screen that
+meets another test makes its file a site.
+
+A **product rule without state** is a condition or computation, in a file of
+the root or of a module only the root imports (its exempt
+implementations, and the code only they use, aside), that decides something about the product from product values (who may order, which price applies, when an
+offer shows) and keeps no state. Asking another module for the answer is not
+one. R5 forbids it, so list it, but it is none of the tests: it does not make
+its file a C2 site, and a file that is a site by a test is one site with or
+without it.
 
 AP2 signals (standard section 6), each present or absent with evidence:
 `rootShare` in Risk (over 25 %); a handwritten wiring file, as defined
@@ -222,13 +352,21 @@ modules.
 
 ## 5. Layering and containment (R8)
 
-Within feature modules, look for edges that skip or reverse layers:
-- presentation files (views, pages, screens, widgets, components)
-  importing data sources, API or storage clients, or transport models
-  directly;
-- state holders (BLoC, store, view model, controller) importing clients or
-  data sources instead of repositories;
-- data or domain files importing presentation.
+Within feature modules, each of these imports is a **layering site**,
+whichever module it reaches. An import is judged by the names it uses, not
+by the file that declares them; a plain value type, enum, constant or
+exception is no site wherever it is declared. One importing file and one
+target file in `data/module_edges.tsv` (a barrel is one) or external
+package make at most one site:
+- a presentation, state or domain file using a data source or an API or
+  storage client. A key-value store is a storage client, also behind an
+  interface the root binds or as an external package (that import is then
+  no containment site). Every other external package is judged by
+  containment alone;
+- a presentation or domain file using a transport model;
+- a state, data or domain file using a widget, or code that styles or
+  shows one;
+- a data or domain file using a state holder, its states or its events.
 
 Then check containment of the outside world. `externalImportsByModule` in
 `metrics.json` maps each module to the packages it imports, each with a
@@ -237,49 +375,62 @@ platform libraries it imports, with a count (for Dart: `dart:io`,
 `dart:html`, `dart:ffi`, JS interop). Keep the packages that are vendor SDKs as standard R8 defines
 them (clients for a backend, authentication, analytics, crash reporting,
 payments, storage or push messaging), HTTP clients and platform APIs;
-general-purpose libraries, the UI framework and UI-widget packages are
+general-purpose libraries, the UI framework and UI-widget packages (maps,
+web views, video players, image loaders that fetch their own content) are
 not. A plugin that reaches an operating-system capability (files,
 camera, location, sharing, opening URLs) is a platform API. A
 **containment site** is one (module, package) pair in which the module
 imports such a package from code other than the composition root, a
-foundation module, a global-service implementation or a data layer (the
-feature's own, which is the code its state reaches through a repository
-or an interface: data sources, clients and adapters; or a shared-domain
+foundation module, a global-service module's implementation (not its
+widgets) or a data layer (the
+feature's own, as the layers below define it, or a shared-domain
 module of repositories or adapters); open the
 importing files (`grep` for the package within the module) to decide
 which layer they sit in.
 
 Those two maps record the direct imports of each file and do not follow
-exports. A module that imports a barrel or another file re-exporting a
-kept package reaches the package as if it imported it, so list the
-re-exports too. `grep` every module's files for a statement that
-republishes a kept package (an export directive naming it, `export ...
-from`, or the stack's equivalent: in Python, a package `__init__.py`
-importing names from the package, or a module listing them in
+exports, so look for the packages a module reaches through a barrel or
+another file that re-exports them. `grep` every module's files for a
+statement that republishes a kept package (an export directive naming it,
+`export ... from`, or the stack's equivalent: in Python, a package
+`__init__.py` importing names from the package, or a module listing them in
 `__all__`; in TypeScript or JavaScript also an import followed by a
 separate `export { name }`, `export default` or `module.exports =` of the
-imported name), and keep the files found. A plain `import` that the file
-only uses is not a re-export. Take each
-one's importers from `data/module_edges.tsv` (rows whose target file it
-is, with their modules). When an importer itself re-exports the kept file
-(an export directive, `export ... from`, or the Python form above, naming
-it), keep that importer
-too and take its importers in turn, until no new file is kept: an exempt
+imported name), and keep the files found. Take each one's importers from
+`data/module_edges.tsv` (rows whose target file it is).
+An importer that re-exports the kept file in the same way is kept too,
+unless its list of names (a Dart `show`, a named export) holds none of the
+package; take its importers in turn, until no new file is kept. An exempt
 barrel passes the package on, it does not end the chain. An importer in
 code the exemptions above do not cover is a containment site for that
-package, counted once per (module, package) pair, also when the module
-imports the package directly or through several files, and not for an
-edge already counted as a layering site, or one whose `module_edges.tsv`
-status is a violated rule (R1, R3, R5, R7), which I1, S4 and C2 score. Record the re-exporting file,
-the package and one importing `file:line`.
+package only when it uses a name that comes from the package: open it to
+check. Count one per (module, package)
+pair, also when the module imports the package directly or through several
+files, and none for an edge already counted as a layering site, or one
+whose `module_edges.tsv` status is a violated rule (R1, R3, R5, R7), which
+I1, S4 and C2 score. Record the re-exporting file, the package and one
+importing `file:line`.
 
-For the layer direction, use `data/module_edges.tsv`: every row already
-carries its source and target modules and roles, and same-module edges
-have status `internal`. The file carries no layers: classify each file of
+For the layer direction, `data/module_edges.tsv` lists the edges, those
+inside a module as `internal`, but no layers: classify each file of
 a feature by its directory and name (`view/`, `widgets/`, `*_page`,
 `bloc/`, `cubit/`, `repository`, `data_source`, `models/` and the like),
-and confirm by reading it. A **layering site** is one file-level edge against
-the layer direction. Confirm each reported site by reading the line.
+and confirm by reading it. Every file gets one layer:
+- **presentation**: views, pages, screens, widgets, components, and any
+  code that builds or styles the application's widgets, or opens its own
+  dialogs, sheets and toasts, wherever it sits (a wrapper that only calls a
+  platform picker, share sheet or browser is not such code);
+- **state**: state holders (BLoC, store, view model, controller), their
+  state and event types, and helpers and mappers that only presentation or
+  state files use, adapters and platform wrappers aside;
+- **domain**: entities, value types, interfaces and use cases;
+- **data**: everything else.
+
+A feature's barrels, route groups and registration files have no layer:
+what they import is no layering site, and neither is importing a route
+group or registration file. For containment, a barrel is judged by its importers; a route group
+or registration file is not a data layer, so a kept package it imports is a
+containment site. Confirm each reported site by reading the line.
 Report the count per kind and every site (or the first ten per kind if
 there are more). Layering sites plus containment sites are the R8 site
 count I5 scores.
@@ -292,7 +443,8 @@ Write `reports/.artifacts/architecture-audit/step_03_composition-analysis.md`:
 - **Composition root**: files and sizes, each wiring file with the
   `file:line` of one wiring act, each root file over 500 lines that is not
   a wiring file, largest wiring file, the most features one wiring file
-  registers, non-composition files, mixed directories (each with both
+  registers, non-composition files (each with its test and line), product
+  rules without state (no points), mixed directories (each with both
   counts and the site files), the modules imported only by the root and
   the files counted from them, files importing the root, C2 site total,
   AP2 signals present/absent.

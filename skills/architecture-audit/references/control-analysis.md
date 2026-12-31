@@ -122,10 +122,12 @@ Rate each class:
   test checks some directory pairs but not others), it rates **no** for
   the class; record it anyway. A baseline or allowlist of existing
   violations is not a gap in coverage: rate the class by its check, and
-  judge the baseline in section 3. A containment check that
-  does not follow re-exports rates **no** for R8 when step 3 records a
-  containment site reached through a re-export in a module the check
-  covers (the site's importing module, not the re-exporting one);
+  judge the baseline in section 3. A check that does
+  not look behind barrels or re-exports rates **no** for R8 when step 3
+  records a layering or containment site reached through one in a module
+  the check covers (the site's importing module, not the re-exporting
+  one), unless the edge passes only because of the label the check gives a
+  module, which is the next case.
   When the check gives a module another role than step 1 does, or a kind
   of its own (client, helper), compare
   edges, not labels. The class is partial when an edge of its graph form
