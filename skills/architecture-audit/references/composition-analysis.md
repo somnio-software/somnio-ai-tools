@@ -211,7 +211,8 @@ Judge a file by what its code does, never by its name or directory.
   (in other stacks the first render call, or the server's first listen), the observers, error
   hooks, logging and SDK options it installs, with the state inside them, and the theme and title the
   root hands the framework. Code the root calls later is not start-up. This
-  is for C2 only: what AP2 calls wiring is defined above.
+  is for C2 only: a product rule without state is still listed, and what
+  AP2 calls wiring is defined above.
 - **Brand values** (white-label builds only): the values of a brand (name,
   colours, asset paths, addresses, keys, which features are on) that the
   root declares or picks for the build and hands to other modules,
@@ -373,8 +374,9 @@ modules.
 
 Within feature modules, each of these imports is a **layering site**,
 whichever module it reaches. An import is judged by the names it uses, not
-by the file that declares them; a plain value type, enum, constant or
-exception is no site wherever it is declared. One importing file and one
+by the file that declares them; a value type, enum, constant or exception
+is no site wherever it is declared, unless it is a transport model or a
+state holder's state or event. One importing file and one
 target file in `data/module_edges.tsv` (a barrel is one) or external
 package make at most one site:
 - a presentation, state or domain file using a data source or an API or
@@ -446,8 +448,7 @@ and confirm by reading it. Every file gets one layer:
 - **data**: everything else.
 
 A feature's barrels, route groups and registration files have no layer:
-what they import is no layering site, and neither is importing a route
-group or registration file. For containment, a barrel is judged by its importers; a route group
+what they import is no layering site. For containment, a barrel is judged by its importers; a route group
 or registration file is not a data layer, so a kept package it imports is a
 containment site. Confirm each reported site by reading the line.
 Report the count per kind and every site (or the first ten per kind if
