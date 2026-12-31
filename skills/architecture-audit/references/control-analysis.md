@@ -126,6 +126,20 @@ Rate each class:
   does not follow re-exports rates **no** for R8 when step 3 records a
   containment site reached through a re-export in a module the check
   covers (the site's importing module, not the re-exporting one);
+  When the check gives a module another role than step 1 does, or a kind
+  of its own (client, helper), compare
+  edges, not labels. The class is partial when an edge of its graph form
+  that exists today passes the check only because of that label, and such
+  edges alone never make it **no**;
+  those edges are a coverage gap, listed with their count and left out of
+  section 3. With no such edge the difference changes nothing. **R1 has
+  one exception**: a module the project keeps as shared, common or core
+  code, whether the check calls it shared or leaves it off the feature list, and step 1 made a
+  feature by line 1 of standard section 3 (its artifact lists them). The
+  feature edges into and out of it that pass for that reason do not make
+  R1 partial and are left out of section 3 too; I1 counts them. Rate R1
+  as if they did not exist, and name the module. A module the project
+  keeps as a feature and the check leaves out is an ordinary gap;
 - **warn-only**: it reports at a severity CI does not fail on (info or
   warning, unless the CI command is fatal on them, as `flutter analyze` is
   by default), or runs where it cannot block a merge. When CI calls a
@@ -201,7 +215,9 @@ Write `reports/.artifacts/architecture-audit/step_04_control-analysis.md`:
 - **Enforcement table**: one row per rule class R1, R2, R5, R6, R7, R8 with
   required (yes/no, and the condition when the profile lists the class but
   the module graph cannot break it), rating (enforced / partial / warn-only /
-  no), mechanism, configuring file, modules covered, where it runs.
+  no), mechanism, configuring file, modules covered, where it runs; with
+  it, the edges that pass because of a role or label difference and their count,
+  and each module under the R1 exception, or "none".
 - **Existing violations**: per enforced class, baseline path and size,
   ratchet behaviour, source suppressions; or "none to hold".
 - **Local feedback**: one line per required class rated enforced or partial:

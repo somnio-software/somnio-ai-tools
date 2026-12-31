@@ -245,7 +245,7 @@ imports such a package from code other than the composition root, a
 foundation module, a global-service implementation or a data layer (the
 feature's own, which is the code its state reaches through a repository
 or an interface: data sources, clients and adapters; or a shared-domain
-repository module); open the
+module of repositories or adapters); open the
 importing files (`grep` for the package within the module) to decide
 which layer they sit in.
 

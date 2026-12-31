@@ -59,7 +59,7 @@ are scored.
 | Profile | Measured when |
 |---|---|
 | **Compact** | under 20,000 handwritten lines **and** at most 8 features |
-| **Large** | at least 80,000 handwritten lines **or** at least 20 features |
+| **Large** | at least 80,000 handwritten lines, **or** at least 20 features **and** at least 40,000 handwritten lines |
 | **Standard** | every other codebase |
 
 - The profile is measured on the code alone: handwritten lines and features.
@@ -125,36 +125,98 @@ Every module has exactly one role.
 | **Contract** | Lets modules meet without depending on each other | Route keys and typed locations with primitive arguments, path templates, interfaces, value types. Either a neutral contract module, or one feature's **API module** (the feature's own contracts, split from its implementation) |
 | **Feature** | One user-facing capability (section 1) | Its screens or endpoints, their state, the domain and data code only it uses, the bindings of its own contracts |
 | **Shared** | Code two or more features need | *Shared-common*: product-agnostic UI or utilities, localisation and shared assets. *Shared-domain*: domain models and logic several features use |
-| **Global service** | An application-wide capability features call through an interface | Session and auth state, analytics, remote configuration, feature flags, notifications |
+| **Global service** | An application-wide capability features call through an interface or an instance the root injects | Session and auth state, analytics, remote configuration, feature flags, notifications |
 | **Foundation** | Infrastructure with no product knowledge | Network and storage clients, logging, design-system primitives, platform adapters |
 
 A data or repository layer kept in its own modules takes the role of what it
 serves: product-specific repositories are shared-domain; product-agnostic
 clients are foundation. A contract module holds no screens, state or
 implementations; one that does is a feature in disguise and is reported
-under AP1. A module holding domain models (entities and their failure
-types) is shared-domain even when it also declares interfaces; contract is
-for modules that hold only route keys, interfaces and the value types they
-carry.
+under AP1. A module that holds only route keys, interfaces and the value
+types they carry is a contract, also when an interface is that of an
+application-wide capability; when one of those types is a product entity
+(as line 3 below counts them), it is shared-domain.
 
-Some modules straddle two rows. A design system that also holds product
-widgets is shared-common, and its product widgets are AP1's mixed-roles
-signal. A
-utility module is foundation when it imports no other in-repo module and
-names no product concept, shared-common otherwise. Session and auth state
-that features reach through an interface is a global service; a module
-that also holds the user's domain models and their repository is
-shared-domain. A data or repository package that only one feature uses is
-that feature's data code kept apart: it stays its own shared-domain module,
-with the feature it serves recorded, and it does not make the feature
-physical.
+A module that is one user-facing capability (section 1: its own screens or
+endpoints, or a backend domain module) is a feature, with or without a
+state holder, unless the project keeps it as shared, common or core code.
+A directory under the project's feature root that serves a user-facing
+capability is one also without a full screen (a flow in a sheet or
+dialog).
+For a module kept as shared, common or core code, and for every other
+module that is neither the root nor a contract module, take the first line below that fits. Judge what its
+production code holds and how other modules reach it, never what it
+imports: an import the matrix forbids is an R7 violation, not a reason for
+another role.
 
-A module that holds code of two roles is classified by its
-most-depended-upon role and reported as mixed, except a unit that holds
-composition and cannot be split (for example a file that is both the
-composition root and a home for widgets the features import): it belongs
-to the root. A mixed unit is reported under R5 when it belongs to the
-root, otherwise under AP1, wherever its directory sits.
+1. **Feature**: it holds a product screen and a state holder of its own,
+   whatever else it holds and however many features use it. A **screen**
+   fills the screen: a page, the target of a route, a full-screen dialog.
+   A sheet, a panel, a picker or a dialog over part of the screen is not
+   one. It is a **product** screen when the screen or its state holder
+   names a product term (line 5), or when the user completes an action of
+   the product on it (signs in, finishes onboarding, changes a setting). A
+   screen without a product term that only shows what its caller passes
+   in, shows components, or reports an error or an unsupported version is
+   not one (a photo viewer, a web page, a showcase, an error page). A
+   **state holder** is a class or store that keeps
+   the screen's state outside the widget (a bloc, notifier, view model,
+   controller or store).
+2. **The role of what it implements**: its only purpose is to implement an
+   interface that a global-service, shared-domain or contract module
+   declares (an adapter). It takes the role of the declaring module; for
+   an interface of a contract module it is a global service when the
+   capability is application-wide (line 4), otherwise shared-domain. For
+   an interface declared anywhere else, go on to line 3.
+3. **Shared-domain**: it holds domain models, product logic, product
+   repositories, a client whose requests and responses are product
+   types, or product widgets with a state holder but no product screen.
+   The state and value types a line 4 capability exposes (the
+   session and its signed-in user, an analytics event, a flag), and the
+   repository or client that serves only that capability, belong to it and
+   do not count here. A repository of the user's profile or of other
+   product data does.
+4. **Global service**: it is an application-wide capability (two or more
+   features use it, or it serves no single feature's flow), and features
+   call it through an interface or through an instance the root injects. The
+   table's examples are not a closed list, and wrapping a vendor SDK or a
+   platform API changes nothing: an application-wide adapter that features
+   call this way is a global service, and any other is line 5. A client
+   that serves only one such capability is line 4; general network and
+   storage clients and logging are line 5 however features reach them.
+5. **Foundation**: any other infrastructure, adapter over a platform API
+   or vendor SDK, set of design-system primitives, or plain helpers, when
+   no public type of it is named after a product term (an entity or
+   concept of this product). The names of methods, parameters and the
+   package do not count, and neither does the name of the technical
+   capability itself (payment, location, storage). An adapter whose
+   public types are mainly product types is line 3.
+6. **Shared-common**: everything else, such as UI beyond primitives,
+   localisation, shared assets, and the primitives and helpers kept with
+   them; such a module is not mixed.
+
+The lines decide first. Only a module that holds two parts, each used by
+other modules and each fitting a different line, takes the
+role of the part most other modules use (on a tie, the earlier line)
+and is reported as mixed. So a technical module with a few
+product-named types stays foundation, mixed, while other modules mostly
+use its technical part. These come before the lines and this rule,
+the first that fits:
+- a unit that holds composition and cannot be split (for example a file
+  that is both the composition root and a home for widgets the features
+  import): it belongs to the root;
+- a module line 1 makes a feature: it is a feature whatever its other code
+  is used for;
+- a design system that also holds product widgets: it is shared-common, and
+  its product widgets are AP1's mixed-roles signal;
+- session and auth state kept with the user's domain models and their
+  repository: it is shared-domain, and not mixed.
+
+A mixed unit is reported under R5 when it belongs to the root, otherwise
+under AP1, wherever its directory sits. A data or repository package that
+only one feature uses is that feature's data code kept apart: it stays its
+own shared-domain module, with the feature it serves recorded, and it does
+not make the feature physical.
 
 ## 4. Allowed dependencies
 
@@ -174,7 +236,8 @@ Every ✓, within a role or across roles, holds only while the graph stays
 acyclic (R2). A feature that needs another feature goes through a contract:
 the other feature's API module or a neutral contract module, never the
 other feature's implementation. A global service is used through its
-interface; its implementation is bound in the root.
+interface or the instance the root injects; its implementation is bound in
+the root.
 
 ## 5. Rules
 
@@ -258,7 +321,7 @@ HTTP clients and platform APIs (reached directly or through a barrel or
 file that re-exports them) are imported only by the composition root
 (to initialise and bind them), foundation modules, global-service
 implementations, or a data layer (a feature's own, or a shared-domain
-module of repositories). A **vendor
+module of repositories or adapters). A **vendor
 SDK** is a client for an external service: a backend, authentication,
 analytics, crash reporting, payments, storage or push messaging. A
 **platform API** is a platform library (`dart:io` and the like) or a
@@ -286,6 +349,14 @@ violation.
 - A class counts as enforced when the check covers every handwritten
   module; a vendored package is not one, also when the module map lists
   it. Coverage of only some modules counts as half.
+- The check may give a module another role than section 3 does, or a kind
+  of its own (client, helper). That is a gap in coverage only when an
+  edge that exists today, and that section 3's roles or R8
+  forbid, passes the check because of it. One
+  difference is never a gap for R1: a module the project keeps as shared,
+  common or core code, whether its check calls it shared or leaves it off the feature list, and
+  section 3 makes a feature by its line 1. A module the project keeps as a
+  feature and the check leaves out is a gap like any other.
 - Where changes land as plain commits on the trunk, with no pull requests,
   CI that fails on every push to the trunk counts as failing CI. Branch
   protection is not visible from the repository: rate from the workflow
@@ -450,8 +521,8 @@ break cycles. A stage the profile does not call for is skipped.
    (singletons, cross-module construction) to the root (R4), and add the
    rest of the R9 checks for the profile's rule classes (R6, R8).
 5. **Empty the root.** Move shared widgets and localisation to
-   shared-common, platform services to foundation, domain logic to its
-   owning module (R5, AP1).
+   shared-common, platform services to a global-service or foundation
+   module (section 3), domain logic to its owning module (R5, AP1).
 6. **Make boundaries physical where the profile or a driver calls for it.**
    Start with code a module driver concerns, then features with no edges
    to other features, then pure providers (fan-out 0), then the rest

@@ -62,7 +62,7 @@ FORMATTING RULES TO ENFORCE:
   fewer than two features); C3 (file-system routing, or a single route);
   K2 (no rule class is required: Compact profile with fewer than two
   features and fewer than three modules); K3 (no class rated enforced or
-  partial has existing violations in its graph form inside the modules
+  partial has existing violations, as K3 counts them, inside the modules
   its check covers); K4 (Compact profile). S1, S3, S4, I5, C1, C2, C4
   and K1 are never N/A. Reject an N/A whose condition is not on this list
   or names a profile other than the effective one.
