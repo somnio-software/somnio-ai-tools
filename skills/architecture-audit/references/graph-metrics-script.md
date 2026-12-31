@@ -90,7 +90,7 @@ from dataclasses import dataclass, field
 
 # sha256 of this file, with line endings normalised to \n and the hex below
 # replaced by 64 zeros; main() refuses to run an edited copy.
-SELF_DIGEST = 'f5e1b483fb48ff789ad96e1a144feffaf5980a08048f599747217440f29b8c66'
+SELF_DIGEST = 'f06dd62c18ef5b21d051f16b2b4a6e1a7e2901e76a5ed7f392b34ceabc07a29b'
 SELF_DIGEST_LINE = re.compile(r"^SELF_DIGEST = '[0-9a-f]{64}'$", re.MULTILINE)
 
 # --- The standard ------------------------------------------------------------
@@ -109,8 +109,9 @@ FORBIDDEN = {
 
 COMPACT_MAX_SRC_LINES = 20_000  # compact: fewer source lines than this
 COMPACT_MAX_FEATURES = 8
-LARGE_MIN_SRC_LINES = 80_000
-LARGE_MIN_FEATURES = 20
+LARGE_MIN_SRC_LINES = 80_000  # large: this many source lines, or
+LARGE_MIN_FEATURES = 20  # this many features with at least
+LARGE_BY_FEATURES_MIN_SRC_LINES = 40_000  # this many source lines
 
 # --- Inventory rules ---------------------------------------------------------
 
@@ -1763,7 +1764,8 @@ def change_locality(args, root, files, modmap, changes_text):
 def size_profile(args, src_lines, features):
     if src_lines < COMPACT_MAX_SRC_LINES and features <= COMPACT_MAX_FEATURES:
         measured = 'compact'
-    elif src_lines >= LARGE_MIN_SRC_LINES or features >= LARGE_MIN_FEATURES:
+    elif src_lines >= LARGE_MIN_SRC_LINES or (
+            features >= LARGE_MIN_FEATURES and src_lines >= LARGE_BY_FEATURES_MIN_SRC_LINES):
         measured = 'large'
     else:
         measured = 'standard'

@@ -27,7 +27,8 @@ the script there are raw inputs of the earlier steps, and can be large.
 Also read `reports/.history/last_architecture_scores.json` if it exists
 (optional, read-only): it gives the Section 2 `Previous` line.
 - `step_*_module-map.md` - stack, documentation found, module table, mixed
-  modules, drivers, profile override, temporary-directory warning;
+  modules, drivers, white-label builds, profile override,
+  temporary-directory warning;
   drives Section 7 and the Section 2 warning line.
 - `step_*_dependency-graph.md` and `data/metrics.json` - profile,
   coupling, violations, cycles, sizes, change locality, AP1, AP4 and AP5
@@ -135,7 +136,9 @@ Composition, Control. Each block has:
 - a table with one row per check of that contour: check ID and name,
   `[awarded]/[max]`, `N/A` with its condition, or `0/[max] Not measured`,
   and the evidence in one line (metric value or `file:line`);
-- **Findings**: bullets on what the evidence shows, citing files.
+- **Findings**: bullets on what the evidence shows, citing files. In the
+  Composition block, list each product rule without state that step 3
+  found in the root, or in a module only the root imports, and say that it costs no points.
 
 ### Section 4 - Quality Criteria Reading
 
@@ -148,7 +151,8 @@ status. Change locality carries the M4 trend when the history file was found
 
 One row per rule R1-R10: status (Met / Partial / Violated / Not applicable),
 enforced (Yes / Partial / No, or "—" for R3, R4, R9 and R10), and evidence with counts and an example
-site.
+site. For a white-label application, R4's evidence gives the brand hits
+outside the root and says they are checked, not scored.
 
 ### Section 6 - Anti-pattern Findings
 
@@ -158,7 +162,9 @@ One row per anti-pattern AP1-AP5: verdict (Confirmed / Warning / Not found
 ### Section 7 - Module Map
 
 - Stack, the audited application's path, the profile inputs, the drivers
-  and the code each concerns.
+  and the code each concerns. For a white-label application, also the
+  brand builds step 1 lists, marked "listed, not audited" where they are
+  outside the source roots.
 - One row per module: name, role, physical, lines, and notes (mixed roles,
   notable fan-in or fan-out). For more than 40 modules, list every
   non-feature module and the ten largest features, then state how many

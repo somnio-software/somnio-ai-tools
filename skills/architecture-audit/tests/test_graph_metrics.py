@@ -1135,8 +1135,14 @@ class Profile(Case):
     def test_large_by_lines(self):
         self.assertEqual(self.profile(80_000, 2)['measured'], 'large')
 
-    def test_large_by_features(self):
-        self.assertEqual(self.profile(100, 20)['measured'], 'large')
+    def test_twenty_features_are_standard_below_40_000_lines(self):
+        self.assertEqual(self.profile(39_999, 20)['measured'], 'standard')
+
+    def test_twenty_features_are_large_from_40_000_lines(self):
+        self.assertEqual(self.profile(40_000, 20)['measured'], 'large')
+
+    def test_nineteen_features_are_standard_at_40_000_lines(self):
+        self.assertEqual(self.profile(40_000, 19)['measured'], 'standard')
 
     def test_contributors_do_not_pick_the_profile(self):
         for peak in (4, 50):

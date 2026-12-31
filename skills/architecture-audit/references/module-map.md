@@ -134,18 +134,22 @@ Identify modules in this order:
    (`features/`, `feature/`, `modules/`, or what the architecture
    documentation names). In a layer-first tree, one row per layer directory
    that holds the capability's code. A physical package that holds one
-   capability's screens or endpoints is a feature too; one that holds only
+   capability's screens or endpoints is a feature too, unless the project
+   keeps it as shared, common or core code (point 5 classifies that one);
+   one that holds only
    a single feature's data code is shared-domain (standard section 3). Do not make each screen a feature.
 3. **Composition root**: the entry point, implementation selection, route
    or URL assembly, and composition widgets. Every root row has the name
    `root`, at file or directory precision; the script rejects a map with
    two root module names.
 4. **Contract modules**: neutral contract modules and features' API modules
-   (route keys, typed locations, path templates, interfaces, value types).
+   (route keys, typed locations, path templates, interfaces, value types;
+   standard section 3 says when such a module is shared-domain instead).
    Role `contract`. Check that each holds no screens, state or
    implementations; record one that does as an AP1 signal.
-5. **Everything else** in the application: classify by what it holds and
-   who depends on it, using the roles of standard section 3.
+5. **Everything else** in the application: take the first line of standard
+   section 3 that fits. A shared module that holds a product screen and a
+   state holder of its own is a feature there; cite the file of each.
 
 Roles, exactly as the script expects them: `root`, `contract`, `feature`,
 `shared-common`, `shared-domain`, `global`, `foundation`.
@@ -180,10 +184,15 @@ Rules for the map:
   role, create a module for its directory and classify it; do not leave it
   unmapped.
 - A directory that holds code of two roles is split into rows by
-  subdirectory or file. Where it cannot be split, give it its
-  most-depended-upon role and record it as **mixed** with the roles it
+  subdirectory or file. A directory that only groups several modules
+  (`lib/shared/`) is split into those modules first. A package, or
+  a module's own directory, that line 1 of standard section 3 makes a
+  feature is one as a whole: do not split it to keep its other code
+  shared. Where a directory cannot be split, give it the role
+  standard section 3 gives a module with code of two roles and record it
+  as **mixed** with the roles it
   holds, except a unit that holds composition: map it to the root, and
-  step 3 counts its other code as non-composition (R5). Splitting by file
+  step 3 judges its other code by its C2 tests (R5). Splitting by file
   does not take code out of the root's directory: when a directory
   directly holds files of the root and of other modules, C2 counts the
   smaller side (step 2 lists them), so record such a split with its
@@ -219,7 +228,9 @@ Rules for the map:
   then not applicable for a Compact codebase; in a larger one, the missing
   separation is the finding.
 - Classify from contents and dependents, not from the directory name
-  alone. Cite one or two files per non-obvious classification.
+  alone and never from what the module imports: a forbidden import is a
+  violation for step 2 to count. Cite one or two files per non-obvious
+  classification.
 
 ## 5. Drivers (standard section 2)
 
@@ -241,6 +252,17 @@ evidence:
 - **D4. Published package**: a package meant for publication (a Dart
   package without `publish_to: none`, a `package.json` without
   `"private": true` and with a publish configuration).
+
+White-label builds: when the application is built under several brands,
+list each brand's build (its entry point, flavour or wrapper package, with
+the path) and the identifiers the code uses for the brands (flavour names,
+enum values, application IDs, brand names). A wrapper outside the source
+roots is listed and not audited: it gets no row in the module map. An
+entry point inside them is a root file like any other. One build that
+picks its brand at run time counts too: list the brands and the file
+that picks. With one brand,
+record "none"; environments of one app are not brands. Step 3 searches
+for the identifiers.
 
 Profile override: if the operator stated a profile for this audit, record
 it with the stated reason; otherwise record "none". Step 2 passes it to the
@@ -266,9 +288,14 @@ Write, under `reports/.artifacts/architecture-audit/`:
     lines, and a one-line justification for each non-obvious role;
   - **Mixed modules** and the roles each holds, and the units holding
     composition that were mapped to the root because they cannot be split;
+  - **Features by their own screen**: each module the project keeps as
+    shared, common or core code that is a feature here because it holds a product screen and a
+    state holder, with both files, or "none"; step 4 needs the list;
   - **Framework-placed files**: each `--fixed-location` glob with its
     reason, or "none";
   - **Drivers** (D1, D3, D4) with the code each concerns and the evidence;
+  - **White-label builds**: each brand's build with its path, and the
+    brand identifiers, or "none";
   - **Profile override**: "none", or the profile and the reason;
   - **Assumptions** you had to make, each stated plainly.
 

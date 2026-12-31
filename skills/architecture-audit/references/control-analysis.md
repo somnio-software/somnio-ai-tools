@@ -43,6 +43,23 @@ The checkable rule classes are **R1** (feature isolation), **R2**
 surface), **R7** (lower roles point down) and **R8** (layering and
 containment).
 
+Judge each class in its graph form (standard R9), here and in section 3:
+- **R1, R5**: the violation kinds `metrics.json` lists under that `rule`;
+- **R7**: the kinds listed under R7, plus `contract->feature`, which it
+  lists under R3;
+- **R2**: the cycles in `cyclesAllEdges`;
+- **R6**: the edges with status `deep` in `data/module_edges.tsv`;
+- **R8**: the layering and containment sites of step 3.
+
+`metrics.json` lists only the kinds that occur today. Rate a check
+against every edge the class forbids, not only those found.
+
+What a module holds is outside every class. A check that stops every
+import of the root enforces R5 even when nothing stops product logic from
+being written in the root, and a non-composition file, a mixed directory or
+a shared module of mixed roles is no existing violation of R5 or R7: C2, S4
+and AP1 judge those.
+
 A class is required when the effective profile lists it (standard
 section 2) and the module graph can break it:
 - R1 with at least two features;
@@ -91,7 +108,8 @@ workflow and job, required or optional; pre-commit or pre-push hook; editor
 only).
 
 Rate each class:
-- **enforced**: a violation anywhere in the handwritten modules fails CI on
+- **enforced**: a violation anywhere in the handwritten modules (as
+  standard R9 counts them) fails CI on
   pull requests or a required merge check. Where changes land as plain
   commits on the trunk with no pull requests (step 2's merge workflow),
   CI that fails on every push to the trunk counts. Branch protection is
@@ -104,10 +122,26 @@ Rate each class:
   test checks some directory pairs but not others), it rates **no** for
   the class; record it anyway. A baseline or allowlist of existing
   violations is not a gap in coverage: rate the class by its check, and
-  judge the baseline in section 3. A containment check that
-  does not follow re-exports rates **no** for R8 when step 3 records a
-  containment site reached through a re-export in a module the check
-  covers (the site's importing module, not the re-exporting one);
+  judge the baseline in section 3. A check that does
+  not look behind barrels or re-exports rates **no** for R8 when step 3
+  records a layering or containment site reached through one in a module
+  the check covers (the site's importing module, not the re-exporting
+  one), unless the edge passes only because of the label the check gives a
+  module, which is the next case.
+  When the check gives a module another role than step 1 does, or a kind
+  of its own (client, helper), compare
+  edges, not labels. The class is partial when an edge of its graph form
+  that exists today passes the check only because of that label, and such
+  edges alone never make it **no**;
+  those edges are a coverage gap, listed with their count and left out of
+  section 3. With no such edge the difference changes nothing. **R1 has
+  one exception**: a module the project keeps as shared, common or core
+  code, whether the check calls it shared or leaves it off the feature list, and step 1 made a
+  feature by line 1 of standard section 3 (its artifact lists them). The
+  feature edges into and out of it that pass for that reason do not make
+  R1 partial and are left out of section 3 too; I1 counts them. Rate R1
+  as if they did not exist, and name the module. A module the project
+  keeps as a feature and the check leaves out is an ordinary gap;
 - **warn-only**: it reports at a severity CI does not fail on (info or
   warning, unless the CI command is fatal on them, as `flutter analyze` is
   by default), or runs where it cannot block a merge. When CI calls a
@@ -119,10 +153,8 @@ Rate each class:
 ## 3. Existing violations
 
 For each enforced or partial class that has existing violations inside
-the modules its check covers (by the `rule` field of the violation kinds
-in step 2; for R2, which has no violation kind, the cycles in
-`cyclesAllEdges` from step 2; the R4 and R8 sites in step 3), find how the
-check tolerates them. Violations outside the covered modules are a
+the modules its check covers (in the class's graph form, section 2), find
+how the check tolerates them. Violations outside the covered modules are a
 coverage gap, which K2 already scores; list their count, but they are not
 held or tolerated by the check:
 - a **baseline or allowlist** file the check reads (path, entry count);
@@ -158,12 +190,24 @@ covered modules, write "none to hold": K3 is then not applicable.
 
 ## 4. Local feedback
 
-Find whether the enforcing checks also run before code leaves a developer's
-machine: Git hooks (`.githooks/`, `.husky/`, `lefthook.yml`,
-`.pre-commit-config.yaml`), or analyzer and lint rules that the editor
-shows as errors (info and warning severities do not count). A tracked
-hook with a documented install step counts even though its activation
-cannot be seen; record that it is opt-in. Record the hook or rule and the command it runs.
+For each **required** class rated enforced or partial, find whether a check
+that earns it that rating also runs before code leaves a developer's
+machine: in a Git hook (`.githooks/`, `.husky/`, `lefthook.yml`,
+`.pre-commit-config.yaml`) that stops the commit or push on a violation, or
+as an analyzer or lint rule that the editor shows as an error (info and
+warning severities do not count). A build that rejects the
+violating import (an undeclared dependency, an inaccessible declaration,
+an import cycle) counts as well: it fails on the developer's machine. The local run
+may be narrower than the one in CI (staged files, one package), as long as
+it applies the same rule; K2 already scores coverage. A tracked hook with a documented install
+step counts even though its activation cannot be seen; record that it is
+opt-in. Record the hook, rule or build and the command it runs.
+
+Then count the classes that have such a check; K4 scores that count. One
+check that covers several classes counts once for each. A class that is not
+required, or that is rated warn-only or no, does not count, whatever runs
+locally; and a hook that runs other checks (formatting, unit tests) counts
+for no class.
 
 ## ARTIFACT SAVE (mandatory)
 
@@ -173,10 +217,15 @@ Write `reports/.artifacts/architecture-audit/step_04_control-analysis.md`:
 - **Enforcement table**: one row per rule class R1, R2, R5, R6, R7, R8 with
   required (yes/no, and the condition when the profile lists the class but
   the module graph cannot break it), rating (enforced / partial / warn-only /
-  no), mechanism, configuring file, modules covered, where it runs.
+  no), mechanism, configuring file, modules covered, where it runs; with
+  it, the edges that pass because of a role or label difference and their count,
+  and each module under the R1 exception, or "none".
 - **Existing violations**: per enforced class, baseline path and size,
   ratchet behaviour, source suppressions; or "none to hold".
-- **Local feedback**: hook or editor check, and what it runs.
+- **Local feedback**: one line per required class rated enforced or partial:
+  the hook, editor check or build that runs its check locally and the
+  command, or "none"; then the count of classes that have one, out of the classes
+  required.
 
 If the runner gave you a different artifact path for this step, write the
 artifact there instead.
